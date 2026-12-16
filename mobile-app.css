@@ -1,0 +1,5366 @@
+﻿.sp-mob-topbar, .sp-mob-checkout-bar, .sp-mob-bottom-nav { display: none; }
+
+@media (max-width: 768px) {
+  /* Ocultar solo los bloques de escritorio por su selector exacto */
+  body.sp-es-movil > header,
+  body.sp-es-movil > nav,
+  body.sp-es-movil #panelDerechoVentas,
+  body.sp-es-movil .sp-bottom-status-bar,
+  body.sp-es-movil #btn-agregar-cod,
+  body.sp-es-movil .sp-ventas-codigo-grupo > strong {
+    display: none !important;
+  }
+
+  body.sp-es-movil {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-x: hidden !important;
+  }
+
+  body.sp-es-movil main {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.sp-es-movil #tab-ventas.active {
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 100vh !important;
+    background: #ffffff !important;
+  }
+
+  /* 1. Cabecera superior móvil (Azul claro como en tu referencia) */
+  body.sp-es-movil .sp-mob-topbar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: #dbeafe !important;
+    padding: 12px 16px !important;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 900 !important;
+  }
+
+  .sp-mob-top-btn {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: #ffffff; border: 1px solid #bfdbfe; color: #2563eb;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  .sp-mob-venta-selector {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 17px; font-weight: 700; color: #0f172a;
+    background: transparent !important; border: none !important; cursor: pointer;
+  }
+
+  /* 2. Toolbar del buscador compacto */
+  body.sp-es-movil #tab-ventas .toolbar {
+    display: block !important;
+    background: #ffffff !important;
+    padding: 10px 14px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    box-shadow: none !important;
+  }
+
+  body.sp-es-movil .sp-ventas-codigo-grupo {
+    display: flex !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.sp-es-movil #input-codigo {
+    height: 44px !important;
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff !important;
+    padding: 0 14px !important;
+    font-size: 14px !important;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04) !important;
+  }
+
+  /* 3. Tabla de productos adaptada a tarjetas móviles */
+  body.sp-es-movil .table-container {
+    flex: 1 !important;
+    padding: 8px 12px 140px 12px !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  body.sp-es-movil .table-container thead { display: none !important; }
+  body.sp-es-movil .table-container table,
+  body.sp-es-movil .table-container tbody { display: block !important; width: 100% !important; }
+  body.sp-es-movil .table-container tbody tr {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: #dbeafe !important;
+    border-radius: 10px !important;
+    padding: 12px !important;
+    margin-bottom: 8px !important;
+    border-left: 4px solid #1d6ce0 !important;
+  }
+  body.sp-es-movil .table-container tbody td {
+    border: none !important;
+    padding: 2px 4px !important;
+  }
+
+  /* 4. Barra flotante Cobrar + Rayo rápido */
+  body.sp-es-movil .sp-mob-checkout-bar {
+    display: flex !important; align-items: center; gap: 10px;
+    position: fixed; bottom: 60px; left: 0; right: 0;
+    padding: 10px 14px; background: #ffffff; border-top: 1px solid #f1f5f9; z-index: 950;
+  }
+  .sp-mob-btn-cobrar {
+    flex: 1; height: 48px; background: #1d6ce0; color: #ffffff;
+    border: none; border-radius: 10px; font-size: 16px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
+  }
+  .sp-mob-btn-rapido {
+    width: 48px; height: 48px; background: #ffffff; color: #334155;
+    border: 1px solid #cbd5e1; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  /* 5. Barra inferior de 5 pestañas */
+  body.sp-es-movil .sp-mob-bottom-nav {
+    display: grid !important; grid-template-columns: repeat(5, 1fr);
+    position: fixed; bottom: 0; left: 0; right: 0; height: 60px;
+    background: #ffffff; border-top: 1px solid #e2e8f0; z-index: 960;
+  }
+  .sp-mob-nav-item {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; background: transparent; border: none; color: #64748b;
+    font-size: 11px; font-weight: 500; cursor: pointer;
+  }
+  .sp-mob-nav-item.active { color: #1d6ce0; font-weight: 700; }
+}
+@media (max-width: 768px) {
+  /* 1. Ocultar el bloque de "0 artículos" y el cartel verde "TOTAL A PAGAR F12" en Ventas */
+  body.sp-es-movil .sp-eleventa-resumen,
+  body.sp-es-movil .sp-eleventa-total-box,
+  body.sp-es-movil [class*="eleventa-total"],
+  body.sp-es-movil [class*="eleventa-resumen"],
+  body.sp-es-movil #sp-eleventa-total-wrap {
+    display: none !important;
+  }
+
+  /* 2. Mostrar la barra de Cobrar SOLO cuando la pestaña Ventas está activa */
+  body.sp-es-movil:not(:has(#tab-ventas.active)) .sp-mob-checkout-bar {
+    display: none !important;
+  }
+
+  /* 3. Compactar las tarjetas de Clientes para que no sean tan altas y no se corte "Modificar" */
+  body.sp-es-movil #tab-clientes .table-container tbody tr {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 12px !important;
+  }
+  body.sp-es-movil #tab-clientes .table-container tbody td {
+    width: auto !important;
+    max-width: 100% !important;
+  }
+  body.sp-es-movil #tab-clientes .table-container tbody td:last-child {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+    margin-top: 4px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid #bfdbfe !important;
+  }
+  body.sp-es-movil #tab-clientes .table-container tbody td:last-child button {
+    width: auto !important;
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+  }
+
+  /* 4. Ajustar el modal ESTADO DE CUENTA al ancho del celular y ponerlo por encima de la barra */
+  body.sp-es-movil .sp-mob-bottom-nav {
+    z-index: 800 !important;
+  }
+  body.sp-es-movil .sp-mob-checkout-bar {
+    z-index: 790 !important;
+  }
+  body.sp-es-movil [id*="estado-cuenta"],
+  body.sp-es-movil [class*="estado-cuenta"],
+  body.sp-es-movil [role="dialog"] {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    left: 0 !important;
+    right: 0 !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    z-index: 9999 !important;
+    overflow-x: hidden !important;
+  }
+  body.sp-es-movil [id*="estado-cuenta"] * {
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Compactar la tarjeta del cliente y poner los 3 botones en una fila horizontal chica */
+  body.sp-es-movil #tab-clientes .table-container tbody tr {
+    padding: 10px 12px !important;
+    gap: 6px !important;
+  }
+  body.sp-es-movil #tab-clientes .table-container tbody td:last-child {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+  body.sp-es-movil #tab-clientes .table-container tbody td:last-child button {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 32px !important;
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+    margin: 0 !important;
+  }
+
+  /* Hacer que el modal Estado de Cuenta ocupe el 100% de la pantalla sin desplazarse a la derecha */
+  body.sp-es-movil .sp-mob-bottom-nav {
+    z-index: 500 !important;
+  }
+  body.sp-es-movil .sp-estado-cuenta-overlay,
+  body.sp-es-movil [id*="estado-cuenta"],
+  body.sp-es-movil [id*="modal-cliente"] {
+    position: fixed !important;
+    inset: 0 !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: 100vw !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    z-index: 99999 !important;
+    overflow-y: auto !important;
+    background: #ffffff !important;
+  }
+}
+@media (max-width: 768px) {
+  /* =========================================================
+     1. CLIENTES COMPACTO (#tabla-clientes)
+     ========================================================= */
+  body.sp-es-movil #tab-clientes .toolbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 10px !important;
+  }
+  body.sp-es-movil #tab-clientes .toolbar input {
+    flex: 1 1 45% !important;
+    width: auto !important;
+    height: 38px !important;
+    font-size: 13px !important;
+  }
+  body.sp-es-movil #tab-clientes .toolbar button {
+    height: 38px !important;
+    padding: 0 12px !important;
+    font-size: 13px !important;
+  }
+
+  /* Tarjeta compacta por cada fila de #tabla-clientes */
+  body.sp-es-movil #tabla-clientes tr {
+    display: grid !important;
+    grid-template-columns: auto 1fr !important;
+    gap: 4px 10px !important;
+    align-items: center !important;
+    padding: 10px 12px !important;
+    background: #eff6ff !important;
+    border-radius: 10px !important;
+    border-left: 4px solid #1d6ce0 !important;
+    margin-bottom: 8px !important;
+  }
+  /* Ocultar columnas de relleno en tarjeta móvil (Teléfono, Límite, Saldo, Disponible) para que no ocupe media pantalla */
+  body.sp-es-movil #tabla-clientes td:nth-child(3),
+  body.sp-es-movil #tabla-clientes td:nth-child(4),
+  body.sp-es-movil #tabla-clientes td:nth-child(5),
+  body.sp-es-movil #tabla-clientes td:nth-child(6) {
+    display: none !important;
+  }
+  /* Fila 1: ID (col 1) + Nombre (col 2) */
+  body.sp-es-movil #tabla-clientes td:nth-child(1) {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: #1d6ce0 !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(2) {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+  /* Fila 2: Botón "Ver Estado de cuenta / tickets" ocupando el ancho */
+  body.sp-es-movil #tabla-clientes td:nth-child(7) {
+    grid-column: 1 / -1 !important;
+    margin-top: 4px !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(7) button {
+    width: 100% !important;
+    height: 34px !important;
+    font-size: 12px !important;
+  }
+  /* Fila 3: Botones Modificar, Abonar y Eliminar en 3 columnas iguales */
+  body.sp-es-movil #tabla-clientes td:nth-child(8) {
+    grid-column: 1 / -1 !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 6px !important;
+    margin-top: 4px !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(8) button {
+    width: 100% !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 0 4px !important;
+    margin: 0 !important;
+  }
+
+  /* =========================================================
+     2. MODAL ESTADO DE CUENTA A PANTALLA COMPLETA (#modal-estado-cuenta-cliente)
+     ========================================================= */
+  body.sp-es-movil #modal-estado-cuenta-cliente {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    z-index: 99999 !important;
+    background: #ffffff !important;
+    overflow-y: auto !important;
+  }
+  body.sp-es-movil #modal-estado-cuenta-cliente .sp-estado-ventana {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    height: auto !important;
+    min-height: 100vh !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  body.sp-es-movil #modal-estado-cuenta-cliente .sp-estado-cabecera,
+  body.sp-es-movil #modal-estado-cuenta-cliente .sp-estado-acciones {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    padding: 10px !important;
+  }
+  body.sp-es-movil #modal-estado-cuenta-cliente .sp-estado-acciones button {
+    flex: 1 1 45% !important;
+    font-size: 12px !important;
+    padding: 8px 6px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* =========================================================
+     1. CLIENTES COMPACTO (apuntando al div interno de botones)
+     ========================================================= */
+  body.sp-es-movil #tabla-clientes tr {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 10px 12px !important;
+    gap: 8px !important;
+    background: #eff6ff !important;
+    border-radius: 10px !important;
+    border-left: 4px solid #1d6ce0 !important;
+    margin-bottom: 8px !important;
+  }
+
+  /* Ocultar celdas innecesarias (Tel, Limite, Saldo, Disponible, y el botón duplicado de col 7) */
+  body.sp-es-movil #tabla-clientes td:nth-child(3),
+  body.sp-es-movil #tabla-clientes td:nth-child(4),
+  body.sp-es-movil #tabla-clientes td:nth-child(5),
+  body.sp-es-movil #tabla-clientes td:nth-child(6),
+  body.sp-es-movil #tabla-clientes td:nth-child(7) {
+    display: none !important;
+  }
+
+  /* Fila superior: ID + Nombre + Botón Estado de cuenta en línea */
+  body.sp-es-movil #tabla-clientes td:nth-child(1),
+  body.sp-es-movil #tabla-clientes td:nth-child(2) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+
+  body.sp-es-movil #tabla-clientes .sp-cliente-estado-movil {
+    width: auto !important;
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    margin: 0 !important;
+  }
+
+  /* Fila inferior: Los 3 botones (Modificar, Abonar, Eliminar) en una sola fila horizontal */
+  body.sp-es-movil #tabla-clientes td:nth-child(8) {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(8) > div {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(8) button {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 30px !important;
+    font-size: 12px !important;
+    padding: 0 4px !important;
+    margin: 0 !important;
+  }
+
+  /* =========================================================
+     2. MODAL ESTADO DE CUENTA COMPLETO DE BORDE A BORDE
+     ========================================================= */
+  body.sp-es-movil #modal-estado-cuenta-cliente {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    transform: none !important;
+    z-index: 99999 !important;
+  }
+  body.sp-es-movil #modal-estado-cuenta-cliente .sp-estado-ventana {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    left: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Achicar el botón "Ver Estado de cuenta / tickets" */
+  body.sp-es-movil #tabla-clientes .sp-cliente-estado-movil {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: fit-content !important;
+    padding: 5px 10px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Darle el 100% de ancho a la fila de los 3 botones (Modificar, Abonar, Eliminar) */
+  body.sp-es-movil #tabla-clientes td:last-child {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+  body.sp-es-movil #tabla-clientes td:last-child > div {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  body.sp-es-movil #tabla-clientes td:last-child button {
+    width: 100% !important;
+    font-size: 12px !important;
+    padding: 4px 6px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Abrir el modal ESTADO DE CUENTA totalmente de borde a borde (eliminando la franja de las flechas rojas) */
+  body.sp-es-movil #modal-estado-cuenta-cliente,
+  body.sp-es-movil #modal-estado-cuenta-cliente .sp-estado-ventana {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    min-width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    z-index: 999999 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Limpiar reglas anteriores de #tabla-clientes y armar tarjeta limpia de 2 filas */
+  body.sp-es-movil #tabla-clientes tr {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+    background: #eff6ff !important;
+    border-radius: 10px !important;
+    border-left: 4px solid #1d6ce0 !important;
+    margin-bottom: 10px !important;
+  }
+
+  /* Fila 1: ID + Nombre completo horizontal + Botón Estado de cuenta compacto */
+  body.sp-es-movil #tabla-clientes td:nth-child(1) {
+    display: inline-block !important;
+    width: auto !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: #1d6ce0 !important;
+    padding: 0 !important;
+  }
+
+  body.sp-es-movil #tabla-clientes td:nth-child(2) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    width: 100% !important;
+    padding: 0 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    word-break: normal !important;
+    white-space: normal !important;
+  }
+
+  /* Botón Estado de cuenta compacto a la derecha */
+  body.sp-es-movil #tabla-clientes .sp-cliente-estado-movil {
+    width: auto !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    padding: 5px 10px !important;
+    font-size: 11px !important;
+    border-radius: 6px !important;
+    margin-left: auto !important;
+  }
+
+  /* Fila 2: Los 3 botones (Modificar, Abonar, Eliminar) en una fila completa */
+  body.sp-es-movil #tabla-clientes td:nth-child(8) {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin-top: 2px !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(8) > div {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  body.sp-es-movil #tabla-clientes td:nth-child(8) button {
+    width: 100% !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 0 6px !important;
+    margin: 0 !important;
+  }
+
+  /* Dar espacio extra abajo de la tabla para que la barra inferior no tape los botones */
+  body.sp-es-movil #tab-clientes .table-container {
+    padding-bottom: 90px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(2) {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+
+  /* Achicar el botón "Ver Estado de cuenta / tickets" */
+  html body.sp-es-movil #tab-clientes #tabla-clientes button.sp-cliente-estado-movil {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 185px !important;
+    height: 30px !important;
+    padding: 0 10px !important;
+    font-size: 11px !important;
+    margin: 0 !important;
+    flex: 0 0 auto !important;
+  }
+
+  /* Expandir la celda 8 al 100% para que Modificar, Abonar y Eliminar entren holgados */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) {
+    display: block !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) > div {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) button {
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 12px !important;
+    padding: 0 6px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Tarjeta compacta de 2 líneas: arriba ID + Nombre, abajo los 4 botones en una sola fila */
+  html body.sp-es-movil #tab-clientes #tabla-clientes tr {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 10px 12px !important;
+  }
+
+  /* Línea 1: ID + Nombre juntos a la izquierda */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(1) {
+    display: inline-block !important;
+    width: auto !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(2) {
+    display: inline-flex !important;
+    width: auto !important;
+    flex: 1 1 auto !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+  /* Ocultar el botón móvil duplicado dentro de la celda 2 */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(2) .sp-cliente-estado-movil {
+    display: none !important;
+  }
+
+  /* Línea 2: Mostrar la celda 7 (Ver Estado de cuenta) y la celda 8 (Modificar, Abonar, Eliminar) en la misma fila */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) {
+    display: inline-flex !important;
+    width: auto !important;
+    flex: 1.4 1 0 !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) button {
+    width: 100% !important;
+    height: 30px !important;
+    padding: 0 6px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    margin: 0 !important;
+  }
+
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) {
+    display: inline-flex !important;
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 2.6 1 0 !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) > div {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 4px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) button {
+    width: 100% !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 4px !important;
+    margin: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Asegurar que los 4 botones tengan espacio completo y letra compacta para que no se corte ninguna palabra */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(2) {
+    flex: 1 1 80% !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) {
+    flex: 1.55 1 0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) {
+    flex: 2.45 1 0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) button,
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) button {
+    font-size: 9.5px !important;
+    letter-spacing: -0.2px !important;
+    padding: 0 3px !important;
+    height: 26px !important;
+    border-radius: 5px !important;
+  }
+
+  /* 2. Scroll vertical fluido cuando haya muchos clientes */
+  html body.sp-es-movil #tab-clientes .table-container {
+    max-height: calc(100dvh - 265px) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    padding-bottom: 80px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Fila 1: ID + Nombre ocupan toda la línea superior */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(1) {
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(2) {
+    flex: 1 1 80% !important;
+  }
+
+  /* Fila 2: Los 4 botones comparten el 100% del ancho de la tarjeta en una sola línea */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) {
+    flex: 1.45 1 0% !important;
+    min-width: 0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) {
+    flex: 2.55 1 0% !important;
+    min-width: 0 !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) button,
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) button {
+    font-size: 10px !important;
+    padding: 0 2px !important;
+    height: 28px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-clientes #tabla-clientes tr {
+    display: grid !important;
+    grid-template-columns: 1.3fr 1fr 0.9fr 0.9fr !important;
+    gap: 6px 4px !important;
+    align-items: center !important;
+    padding: 10px !important;
+  }
+
+  /* Fila 1: ID + Nombre ocupan todo el ancho arriba */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(1) {
+    grid-column: 1 / 2 !important;
+    width: auto !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(2) {
+    grid-column: 2 / -1 !important;
+    width: 100% !important;
+  }
+
+  /* Fila 2: Los 4 botones en una sola línea perfecta de 4 columnas */
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) {
+    grid-column: 1 / 2 !important;
+    display: block !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8),
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) > div {
+    display: contents !important;
+  }
+
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(7) button,
+  html body.sp-es-movil #tab-clientes #tabla-clientes td:nth-child(8) button {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 28px !important;
+    font-size: 10px !important;
+    padding: 0 3px !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Pestañas Clientes / Proveedores en una sola fila compacta */
+  html body.sp-es-movil #tab-clientes .sp-f4-tabs {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 6px !important;
+    padding: 6px !important;
+    margin-bottom: 6px !important;
+  }
+  html body.sp-es-movil #tab-clientes .sp-f4-tab {
+    padding: 6px 8px !important;
+    font-size: 11px !important;
+    min-height: 30px !important;
+  }
+
+  /* 2. Formulario de alta (Nombre, Teléfono, Límite, Botón) bien compacto */
+  html body.sp-es-movil #tab-clientes .toolbar {
+    padding: 6px 8px !important;
+    margin-top: 0 !important;
+    margin-bottom: 6px !important;
+    gap: 5px !important;
+  }
+  html body.sp-es-movil #tab-clientes #cli-nombre {
+    flex: 1 1 55% !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 0 8px !important;
+  }
+  html body.sp-es-movil #tab-clientes #cli-tel {
+    flex: 1 1 40% !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 0 8px !important;
+  }
+  html body.sp-es-movil #tab-clientes #cli-limite {
+    flex: 1 1 45% !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 0 8px !important;
+  }
+  html body.sp-es-movil #tab-clientes .toolbar button.btn-primary {
+    flex: 1 1 50% !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 0 8px !important;
+  }
+
+  /* 3. Buscador más bajo y ocultar el texto explicativo largo en móvil */
+  html body.sp-es-movil #tab-clientes #cli-busqueda {
+    height: 34px !important;
+    font-size: 12px !important;
+    padding: 0 10px !important;
+  }
+  html body.sp-es-movil #tab-clientes .toolbar span {
+    display: none !important;
+  }
+
+  /* 4. Darle más altura al scroll de la lista de clientes */
+  html body.sp-es-movil #tab-clientes .table-container {
+    max-height: calc(100dvh - 205px) !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Barra superior móvil ultra compacta */
+  html body.sp-es-movil .sp-mob-topbar {
+    padding: 5px 12px !important;
+    min-height: 36px !important;
+    height: 36px !important;
+  }
+  html body.sp-es-movil .sp-mob-top-btn {
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 6px !important;
+  }
+  html body.sp-es-movil .sp-mob-top-btn svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
+  html body.sp-es-movil .sp-mob-venta-selector {
+    font-size: 14px !important;
+    padding: 0 !important;
+  }
+  /* Ajustar el scroll de clientes al nuevo alto */
+  html body.sp-es-movil #tab-clientes .table-container {
+    max-height: calc(100dvh - 185px) !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-clientes .table-container {
+    max-height: calc(100dvh - 235px) !important;
+    padding-bottom: 120px !important;
+    overflow-y: auto !important;
+  }
+  html body.sp-es-movil #tab-clientes #tabla-clientes {
+    padding-bottom: 90px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar el pie de escritorio de Ventas (.pos-footer y .sp-lista-productos-pie) */
+  html body.sp-es-movil #tab-ventas .pos-footer,
+  html body.sp-es-movil #tab-ventas .sp-lista-productos-pie,
+  html body.sp-es-movil #btnTogglePanelDerechoVentas {
+    display: none !important;
+  }
+
+  /* Asegurar que la tabla #sp-f1-tabla-ventas y #tabla-ticket se muestren completas */
+  html body.sp-es-movil #tab-ventas .table-container {
+    display: block !important;
+    flex: 1 !important;
+    max-height: calc(100dvh - 195px) !important;
+    overflow-y: auto !important;
+    padding: 8px 12px 130px 12px !important;
+    background: #ffffff !important;
+  }
+  html body.sp-es-movil #sp-f1-tabla-ventas,
+  html body.sp-es-movil #tabla-ticket {
+    display: block !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #sp-f1-tabla-ventas colgroup,
+  html body.sp-es-movil #sp-f1-tabla-ventas thead {
+    display: none !important;
+  }
+
+  /* Tarjeta móvil para cada producto agregado en #tabla-ticket */
+  html body.sp-es-movil #tabla-ticket tr {
+    display: grid !important;
+    grid-template-columns: 1fr auto auto !important;
+    align-items: center !important;
+    gap: 4px 10px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #1d6ce0 !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 8px !important;
+  }
+  /* Ocultar código (col 1) y stock (col 6) en móvil para dejar tarjeta limpia */
+  html body.sp-es-movil #tabla-ticket td:nth-child(1),
+  html body.sp-es-movil #tabla-ticket td:nth-child(6) {
+    display: none !important;
+  }
+  /* Col 2: Descripción del producto (fila superior completa) */
+  html body.sp-es-movil #tabla-ticket td:nth-child(2) {
+    grid-column: 1 / -1 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+  }
+  /* Col 3: Precio unitario */
+  html body.sp-es-movil #tabla-ticket td:nth-child(3) {
+    font-size: 12px !important;
+    color: #64748b !important;
+    padding: 0 !important;
+  }
+  /* Col 4: Cantidad (+ / -) */
+  html body.sp-es-movil #tabla-ticket td:nth-child(4) {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    padding: 0 !important;
+  }
+  /* Col 5: Importe total del renglón */
+  html body.sp-es-movil #tabla-ticket td:nth-child(5) {
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+    padding: 0 !important;
+  }
+  /* Col 7: Botón Quitar */
+  html body.sp-es-movil #tabla-ticket td:nth-child(7) {
+    grid-column: 3 / 4 !important;
+    justify-self: end !important;
+    padding: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tabla-ticket tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    padding: 8px 10px !important;
+  }
+  /* Fila 1: Nombre / Descripción del producto ocupando el 100% arriba */
+  html body.sp-es-movil #tabla-ticket td:nth-child(2) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+  }
+  /* Fila 2: Cantidad (izquierda), Precio unitario (centro) e Importe completo (derecha) */
+  html body.sp-es-movil #tabla-ticket td:nth-child(4) {
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-ticket td:nth-child(3) {
+    flex: 1 1 auto !important;
+    font-size: 12px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil #tabla-ticket td:nth-child(5) {
+    flex: 0 0 auto !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+    text-align: right !important;
+    padding-right: 2px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 8px 12px !important;
+    gap: 6px !important;
+  }
+  /* Mostrar la celda 1 (Descripción del producto) arriba ocupando todo el ancho */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:nth-child(1) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    padding: 0 !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+  /* Fila inferior: Cantidad, Precio Unitario e Importe completo sin recortes */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:nth-child(2),
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:nth-child(3),
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:nth-child(4),
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:nth-child(5) {
+    padding: 0 !important;
+    overflow: visible !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  .sp-mob-rapidos-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 99990;
+    align-items: flex-end;
+  }
+  .sp-mob-rapidos-backdrop.abierto {
+    display: flex !important;
+  }
+  .sp-mob-rapidos-sheet {
+    width: 100%;
+    background: #ffffff;
+    border-radius: 20px 20px 0 0;
+    padding: 16px 16px 24px 16px;
+    box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.15);
+    animation: spSlideUp 0.2s ease-out;
+  }
+  @keyframes spSlideUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .sp-mob-rapidos-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .sp-mob-rapidos-titulo-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .sp-mob-rapidos-icono-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #0f172a;
+  }
+  .sp-mob-rapidos-cerrar {
+    background: transparent;
+    border: none;
+    font-size: 22px;
+    color: #1d6ce0;
+    cursor: pointer;
+    padding: 4px 8px;
+  }
+  .sp-mob-rapidos-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .sp-mob-rapido-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  }
+  .sp-mob-rapido-card:active {
+    background: #f8fafc;
+    transform: scale(0.98);
+  }
+  .sp-mob-rapido-card-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #334155;
+  }
+  .sp-mob-rapido-card span {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+  }
+}
+@media (max-width: 768px) {
+  /* =========================================================
+     1. COMPACTAR BOTONES SUPERIORES Y FILTROS DE PRODUCTOS
+     ========================================================= */
+  html body.sp-es-movil #tab-productos .sp-productos-menu {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 5px !important;
+    padding: 6px !important;
+  }
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:first-child {
+    grid-column: 1 / -1 !important;
+    height: 36px !important;
+    font-size: 14px !important;
+  }
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:not(:first-child) {
+    height: 30px !important;
+    font-size: 10px !important;
+    padding: 0 4px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  html body.sp-es-movil #tab-productos .filtros-inventario {
+    padding: 6px 8px !important;
+    gap: 5px !important;
+  }
+
+  /* =========================================================
+     2. TARJETA LIMPIA DE 2 FILAS EN #tabla-productos
+     ========================================================= */
+  html body.sp-es-movil #tabla-productos tr {
+    display: grid !important;
+    grid-template-columns: auto 1fr auto !important;
+    align-items: center !important;
+    gap: 6px 8px !important;
+    padding: 10px 12px !important;
+    background: #f8fafc !important;
+    border-radius: 10px !important;
+    border-left: 4px solid #1d6ce0 !important;
+    margin-bottom: 8px !important;
+  }
+
+  /* Fila 1: Checkbox (col 1) + Descripción completa (col 3) + Botón X (col 9) */
+  html body.sp-es-movil #tabla-productos td:nth-child(1) {
+    grid-column: 1 / 2 !important;
+    grid-row: 1 / 2 !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    grid-column: 2 / 3 !important;
+    grid-row: 1 / 2 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) {
+    grid-column: 3 / 4 !important;
+    grid-row: 1 / 2 !important;
+    padding: 0 !important;
+  }
+
+  /* Fila 2: Código (col 2) + Stock (col 7) + Precio Venta (col 6) */
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    grid-column: 1 / 3 !important;
+    grid-row: 2 / 3 !important;
+    font-size: 11.5px !important;
+    color: #64748b !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    grid-column: 2 / 3 !important;
+    grid-row: 2 / 3 !important;
+    justify-self: end !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: #334155 !important;
+    padding-right: 8px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7)::before {
+    content: "Stock: ";
+    font-weight: 400;
+    color: #64748b;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    grid-column: 3 / 4 !important;
+    grid-row: 2 / 3 !important;
+    justify-self: end !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+    white-space: nowrap !important;
+    padding: 0 !important;
+  }
+
+  /* Ocultar columnas secundarias (Depto col 4, Costo col 5, Oferta col 8) */
+  html body.sp-es-movil #tabla-productos td:nth-child(4),
+  html body.sp-es-movil #tabla-productos td:nth-child(5),
+  html body.sp-es-movil #tabla-productos td:nth-child(8) {
+    display: none !important;
+  }
+
+  /* Scroll fluido hasta el último producto */
+  html body.sp-es-movil #tab-productos .table-container {
+    max-height: calc(100dvh - 255px) !important;
+    overflow-y: auto !important;
+    padding-bottom: 110px !important;
+  }
+  html body.sp-es-movil #tabla-productos {
+    padding-bottom: 80px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Ocultar botones vacíos/ocultos del menú superior de Productos */
+  html body.sp-es-movil #tab-productos .sp-productos-menu button[hidden],
+  html body.sp-es-movil #tab-productos .sp-productos-menu button[style*="display: none"],
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:empty {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-productos .sp-productos-menu {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 5px !important;
+  }
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:first-child {
+    flex: 1 1 100% !important;
+  }
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:not(:first-child) {
+    flex: 1 1 30% !important;
+  }
+
+  /* 2. Resetear la tabla de Productos para que no aplaste columnas */
+  html body.sp-es-movil #tab-productos table,
+  html body.sp-es-movil #tab-productos tbody {
+    display: block !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-productos colgroup,
+  html body.sp-es-movil #tab-productos thead {
+    display: none !important;
+  }
+
+  /* 3. Renglón chico horizontal (2 líneas limpias) por cada producto */
+  html body.sp-es-movil #tabla-productos tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px 8px !important;
+    width: 100% !important;
+    padding: 8px 10px !important;
+    margin-bottom: 6px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #1d6ce0 !important;
+    border-radius: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Reset total de todas las celdas visibles para que no rompan palabras */
+  html body.sp-es-movil #tabla-productos td {
+    display: inline-block !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    line-height: 1.2 !important;
+  }
+
+  /* Ocultar columnas que no hacen falta en el renglón móvil */
+  html body.sp-es-movil #tabla-productos td:nth-child(4),
+  html body.sp-es-movil #tabla-productos td:nth-child(5),
+  html body.sp-es-movil #tabla-productos td:nth-child(8) {
+    display: none !important;
+  }
+
+  /* LÍNEA 1: Checkbox + Nombre del producto (horizontal) + Botón X chico */
+  html body.sp-es-movil #tabla-productos td:nth-child(1) {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    order: 2 !important;
+    flex: 1 1 calc(100% - 65px) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) {
+    order: 3 !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) button {
+    width: 24px !important;
+    height: 22px !important;
+    padding: 0 !important;
+    font-size: 11px !important;
+    border-radius: 5px !important;
+  }
+
+  /* LÍNEA 2: Código (izq) + Stock (centro) + Precio (der) */
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    order: 4 !important;
+    flex: 0 0 auto !important;
+    font-size: 11px !important;
+    color: #64748b !important;
+    padding-left: 22px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    order: 5 !important;
+    flex: 1 1 auto !important;
+    text-align: center !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    color: #475569 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    order: 6 !important;
+    flex: 0 0 auto !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+  }
+
+  /* Scroll fluido hasta el final */
+  html body.sp-es-movil #tab-productos .table-container {
+    max-height: calc(100dvh - 245px) !important;
+    overflow-y: auto !important;
+    padding-bottom: 100px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Compactar aún más el bloque superior de Productos para ganar altura */
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:first-child {
+    height: 30px !important;
+    font-size: 13px !important;
+  }
+  html body.sp-es-movil #tab-productos .sp-productos-menu button:not(:first-child) {
+    height: 26px !important;
+    font-size: 10px !important;
+  }
+
+  /* Tarjeta ultra compacta con TODA la información completa sin recortes */
+  html body.sp-es-movil #tabla-productos tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 3px 6px !important;
+    padding: 6px 8px !important;
+    margin-bottom: 5px !important;
+  }
+
+  /* FILA 1: Checkbox + Nombre completo + Botón X a la derecha */
+  html body.sp-es-movil #tabla-productos td:nth-child(1) {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    order: 2 !important;
+    flex: 1 1 calc(100% - 58px) !important;
+    text-align: left !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: normal !important;
+    line-height: 1.15 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) {
+    order: 3 !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) button {
+    width: 20px !important;
+    height: 20px !important;
+    font-size: 10px !important;
+  }
+
+  /* FILA 2: Código completo | Depto | Costo | Stock | Precio completo (sin cortarse) */
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    order: 4 !important;
+    flex: 0 0 auto !important;
+    padding-left: 20px !important;
+    font-size: 10px !important;
+    color: #64748b !important;
+    white-space: nowrap !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(4) {
+    display: inline-block !important;
+    order: 5 !important;
+    flex: 0 0 auto !important;
+    font-size: 10px !important;
+    color: #475569 !important;
+    background: #e2e8f0 !important;
+    padding: 1px 5px !important;
+    border-radius: 4px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    order: 6 !important;
+    flex: 0 0 auto !important;
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    color: #334155 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    order: 7 !important;
+    flex: 1 1 auto !important;
+    text-align: right !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
+  }
+
+  /* Dar más altura al scroll vertical */
+  html body.sp-es-movil #tab-productos .table-container {
+    max-height: calc(100dvh - 220px) !important;
+    padding-bottom: 100px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Ocupar TODO el espacio blanco hasta la barra de navegación inferior */
+  html body.sp-es-movil #tab-productos {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 96px) !important;
+    overflow: hidden !important;
+  }
+  html body.sp-es-movil #tab-productos .table-container {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    padding: 4px 8px 70px 8px !important;
+  }
+
+  /* 2. Renglón delgado (2 líneas finas) con letras chicas y SIN puntos suspensivos */
+  html body.sp-es-movil #tabla-productos tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 2px 5px !important;
+    padding: 4px 8px !important;
+    margin-bottom: 4px !important;
+    border-radius: 6px !important;
+  }
+
+  /* Quitar text-overflow: ellipsis que recortaba el código, depto y stock */
+  html body.sp-es-movil #tabla-productos td {
+    overflow: visible !important;
+    text-overflow: clip !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    width: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* LÍNEA 1: Checkbox + Nombre del producto (11.5px) + Botón X chico a la derecha */
+  html body.sp-es-movil #tabla-productos td:nth-child(1) {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(1) input[type="checkbox"] {
+    width: 14px !important;
+    height: 14px !important;
+    margin: 0 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    order: 2 !important;
+    flex: 1 1 calc(100% - 46px) !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) {
+    order: 3 !important;
+    position: static !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(9) button {
+    width: 18px !important;
+    height: 18px !important;
+    font-size: 9px !important;
+    padding: 0 !important;
+    line-height: 1 !important;
+  }
+
+  /* LÍNEA 2: Código entero + Depto + Costo + Stock + Precio entero en 9.5px */
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    order: 4 !important;
+    flex: 0 0 auto !important;
+    font-size: 9.5px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(4) {
+    display: inline-block !important;
+    order: 5 !important;
+    flex: 0 0 auto !important;
+    font-size: 9px !important;
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+    padding: 0 4px !important;
+    border-radius: 3px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(5) {
+    display: inline-block !important;
+    order: 6 !important;
+    flex: 0 0 auto !important;
+    font-size: 9.5px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(5)::before {
+    content: "C:";
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    order: 7 !important;
+    flex: 0 0 auto !important;
+    font-size: 9.5px !important;
+    font-weight: 600 !important;
+    color: #334155 !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    order: 8 !important;
+    flex: 1 1 auto !important;
+    text-align: right !important;
+    font-size: 11.5px !important;
+    font-weight: 800 !important;
+    color: #1d6ce0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Quitar position:sticky/fixed del bloque oscuro de filtros para que NO tape los botones de arriba, y hacerlo bien compacto */
+  html body.sp-es-movil #tab-productos .sp-productos-menu {
+    position: static !important;
+    margin-bottom: 4px !important;
+    padding: 4px !important;
+  }
+  html body.sp-es-movil #tab-productos .filtros-inventario {
+    position: static !important;
+    top: auto !important;
+    margin: 0 0 4px 0 !important;
+    padding: 5px 6px !important;
+    gap: 4px !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil #tab-productos #filtro-depto-productos,
+  html body.sp-es-movil #tab-productos #buscar-productos-inventario {
+    height: 30px !important;
+    font-size: 11.5px !important;
+    padding: 0 8px !important;
+  }
+  html body.sp-es-movil #tab-productos .filtros-inventario button {
+    height: 30px !important;
+    font-size: 10.5px !important;
+    padding: 0 7px !important;
+  }
+
+  /* 2. Separar bien Código, Costo y Stock en la línea 2 del producto para que no se monten */
+  html body.sp-es-movil #tabla-productos td:nth-child(4) {
+    display: none !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    margin-right: 6px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(5) {
+    margin-right: 6px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Evitar que el menú superior se aplaste (flex-shrink: 0) y dejarlo bien compacto */
+  html body.sp-es-movil #tab-productos > .sp-productos-menu {
+    flex: 0 0 auto !important;
+    flex-shrink: 0 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+    padding: 4px 6px !important;
+    margin: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  html body.sp-es-movil #tab-productos > .sp-productos-menu button:first-child {
+    flex: 1 1 100% !important;
+    height: 30px !important;
+    font-size: 13px !important;
+  }
+  html body.sp-es-movil #tab-productos > .sp-productos-menu button:not(:first-child) {
+    flex: 1 1 22% !important;
+    height: 26px !important;
+    font-size: 9.5px !important;
+    padding: 0 3px !important;
+  }
+
+  /* 2. Barra de filtros compacta sin encogerse */
+  html body.sp-es-movil #tab-productos > .filtros-inventario {
+    flex: 0 0 auto !important;
+    flex-shrink: 0 !important;
+    padding: 4px 6px !important;
+    gap: 4px !important;
+    margin: 0 0 4px 0 !important;
+  }
+  html body.sp-es-movil #tab-productos #filtro-depto-productos,
+  html body.sp-es-movil #tab-productos #buscar-productos-inventario,
+  html body.sp-es-movil #tab-productos .filtros-inventario button {
+    height: 28px !important;
+    font-size: 11px !important;
+  }
+
+  /* 3. Separar bien Código, Costo y Stock en la línea 2 del producto */
+  html body.sp-es-movil #tabla-productos td:nth-child(2)::after,
+  html body.sp-es-movil #tabla-productos td:nth-child(5)::after {
+    content: "  ·  ";
+    color: #94a3b8;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar los botones pesados de reporte/stock/avisos en Productos móvil (irán en Inventarios) */
+  html body.sp-es-movil #tab-productos > .sp-productos-menu {
+    display: none !important;
+  }
+
+  /* Barra superior limpia de Productos: Buscador + Botón de filtro de departamento */
+  html body.sp-es-movil #tab-productos > .filtros-inventario {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 8px 12px 6px 12px !important;
+    margin: 0 !important;
+  }
+  html body.sp-es-movil #tab-productos #buscar-productos-inventario {
+    order: 1 !important;
+    flex: 1 1 auto !important;
+    height: 40px !important;
+    border: 1.5px solid #93c5fd !important;
+    border-radius: 10px !important;
+    padding: 0 12px !important;
+    font-size: 13.5px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  /* Ocultar botones extra de limpiar/excel/eliminar/vaciar en móvil */
+  html body.sp-es-movil #tab-productos .filtros-inventario button,
+  html body.sp-es-movil #tab-productos #contador-productos {
+    display: none !important;
+  }
+  /* Botón de filtro a la derecha del buscador */
+  html body.sp-es-movil #tab-productos #sp-mob-btn-filtro-prod {
+    display: flex !important;
+    order: 2 !important;
+    width: 40px !important;
+    height: 40px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    color: #334155 !important;
+    padding: 0 !important;
+  }
+  /* Selector de departamentos desplegable al tocar el filtro */
+  html body.sp-es-movil #tab-productos #filtro-depto-productos {
+    order: 3 !important;
+    flex: 1 1 100% !important;
+    height: 36px !important;
+    font-size: 13px !important;
+    border-radius: 8px !important;
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-productos.sp-filtro-abierto #filtro-depto-productos {
+    display: block !important;
+  }
+
+  /* Contenedor blanco limpio hasta la barra inferior */
+  html body.sp-es-movil #tab-productos {
+    background: #ffffff !important;
+    height: calc(100dvh - 96px) !important;
+  }
+  html body.sp-es-movil #tab-productos .table-container {
+    background: #ffffff !important;
+    padding: 4px 12px 95px 12px !important;
+  }
+
+  /* Fila minimalista estilo referencia: Avatar iniciales | Nombre + Código | Precio + Stock píldora */
+  html body.sp-es-movil #tabla-productos tr {
+    display: grid !important;
+    grid-template-columns: 40px 1fr auto !important;
+    grid-template-rows: auto auto !important;
+    align-items: center !important;
+    gap: 2px 10px !important;
+    background: #ffffff !important;
+    border: none !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    border-radius: 0 !important;
+    padding: 10px 2px !important;
+    margin: 0 !important;
+  }
+
+  /* Ocultar checkbox, depto, costo, oferta y botón X en vista minimalista */
+  html body.sp-es-movil #tabla-productos td:nth-child(1),
+  html body.sp-es-movil #tabla-productos td:nth-child(4),
+  html body.sp-es-movil #tabla-productos td:nth-child(5),
+  html body.sp-es-movil #tabla-productos td:nth-child(8),
+  html body.sp-es-movil #tabla-productos td:nth-child(9) {
+    display: none !important;
+  }
+
+  /* Avatar cuadrado celeste con iniciales (generado en ::before desde data-iniciales) */
+  html body.sp-es-movil #tabla-productos tr::before {
+    content: attr(data-iniciales);
+    grid-column: 1 / 2 !important;
+    grid-row: 1 / 3 !important;
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 10px !important;
+    background: #dbeafe !important;
+    color: #1e40af !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-transform: uppercase !important;
+  }
+
+  /* Nombre del producto (arriba centro) */
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    grid-column: 2 / 3 !important;
+    grid-row: 1 / 2 !important;
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Código del producto (abajo centro) */
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    grid-column: 2 / 3 !important;
+    grid-row: 2 / 3 !important;
+    font-size: 11.5px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(2)::after {
+    content: none !important;
+  }
+
+  /* Precio (arriba derecha) */
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    grid-column: 3 / 4 !important;
+    grid-row: 1 / 2 !important;
+    justify-self: end !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+
+  /* Píldora gris de Stock (abajo derecha: "4999 pz") */
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    grid-column: 3 / 4 !important;
+    grid-row: 2 / 3 !important;
+    justify-self: end !important;
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    padding: 2px 8px !important;
+    border-radius: 6px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7)::before {
+    content: none !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7)::after {
+    content: " pz";
+  }
+
+  /* Botón flotante azul "+" abajo a la derecha */
+  html body.sp-es-movil #tab-productos .sp-mob-fab-agregar {
+    position: fixed !important;
+    right: 16px !important;
+    bottom: 74px !important;
+    width: 52px !important;
+    height: 52px !important;
+    border-radius: 14px !important;
+    background: #1d6ce0 !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-size: 28px !important;
+    font-weight: 400 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-shadow: 0 6px 16px rgba(29, 108, 224, 0.35) !important;
+    z-index: 900 !important;
+    cursor: pointer !important;
+  }
+}
+@media (min-width: 769px) {
+  .sp-mob-fab-agregar,
+  #sp-mob-btn-filtro-prod {
+    display: none !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Buscador y botón de filtro en la misma línea */
+  html body.sp-es-movil #tab-productos > .filtros-inventario {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+  html body.sp-es-movil #tab-productos #buscar-productos-inventario {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+  }
+  html body.sp-es-movil #tab-productos #sp-mob-btn-filtro-prod {
+    flex: 0 0 40px !important;
+    width: 40px !important;
+  }
+
+  /* 2. Renglones de Productos sin cortes en nombre, precio ni stock */
+  html body.sp-es-movil #tabla-productos tr {
+    display: grid !important;
+    grid-template-columns: 38px minmax(0, 1fr) auto !important;
+    align-items: center !important;
+    gap: 2px 10px !important;
+    padding: 8px 6px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil #tabla-productos td {
+    max-width: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  /* Nombre completo arriba centro */
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    width: 100% !important;
+    min-width: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    font-size: 13px !important;
+  }
+  /* Precio completo arriba derecha */
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    white-space: nowrap !important;
+    text-align: right !important;
+    font-size: 13px !important;
+  }
+  /* Píldora de stock completa abajo derecha */
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    white-space: nowrap !important;
+    text-align: right !important;
+    font-size: 11px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Mostrar #tab-productos SOLO cuando tenga la clase .active (para no tapar Clientes ni Ventas) */
+  html body.sp-es-movil #tab-productos:not(.active) {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-productos.active {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  /* 2. Ajustar ancho exacto al 100% para que el precio y stock de la derecha NO se corten */
+  html body.sp-es-movil #tab-productos .table-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 4px 10px 95px 10px !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+  }
+  html body.sp-es-movil #tab-productos table,
+  html body.sp-es-movil #tabla-productos {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+  }
+
+  /* 3. Letras un poco más chicas y proporciones exactas para que entre todo completo */
+  html body.sp-es-movil #tabla-productos tr {
+    display: grid !important;
+    grid-template-columns: 34px minmax(0, 1fr) auto !important;
+    gap: 1px 8px !important;
+    padding: 7px 4px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil #tabla-productos tr::before {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    font-size: 12px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    font-size: 10.5px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    font-size: 12px !important;
+    padding-right: 4px !important;
+  }
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    font-size: 10px !important;
+    padding: 1px 6px !important;
+    margin-right: 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Evitar cualquier desborde horizontal en #tab-productos */
+  html body.sp-es-movil #tab-productos.active,
+  html body.sp-es-movil #tab-productos .table-container,
+  html body.sp-es-movil #tab-productos table,
+  html body.sp-es-movil #tabla-productos {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  html body.sp-es-movil #tab-productos .table-container {
+    padding: 4px 14px 95px 12px !important;
+  }
+
+  /* Fila exacta como la referencia: Avatar (38px) | Nombre + Código (1fr flexible) | Precio + Stock (auto) */
+  html body.sp-es-movil #tabla-productos tr {
+    display: grid !important;
+    grid-template-columns: 38px minmax(0, 1fr) max-content !important;
+    align-items: center !important;
+    gap: 2px 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 9px 2px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Ocultar badges de PROMO/MAYOR dentro de la descripción para que el nombre quede limpio como en la referencia */
+  html body.sp-es-movil #tabla-productos td:nth-child(3) span,
+  html body.sp-es-movil #tabla-productos td:nth-child(3) .badge,
+  html body.sp-es-movil #tabla-productos td:nth-child(3) small {
+    display: none !important;
+  }
+
+  /* Nombre limpio arriba centro */
+  html body.sp-es-movil #tabla-productos td:nth-child(3) {
+    grid-column: 2 / 3 !important;
+    grid-row: 1 / 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Código limpio abajo centro */
+  html body.sp-es-movil #tabla-productos td:nth-child(2) {
+    grid-column: 2 / 3 !important;
+    grid-row: 2 / 3 !important;
+    font-size: 11px !important;
+    color: #64748b !important;
+  }
+
+  /* Precio completo arriba derecha sin recortes */
+  html body.sp-es-movil #tabla-productos td:nth-child(6) {
+    grid-column: 3 / 4 !important;
+    grid-row: 1 / 2 !important;
+    justify-self: end !important;
+    text-align: right !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    padding-right: 4px !important;
+  }
+
+  /* Píldora de stock completa abajo derecha */
+  html body.sp-es-movil #tabla-productos td:nth-child(7) {
+    grid-column: 3 / 4 !important;
+    grid-row: 2 / 3 !important;
+    justify-self: end !important;
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    padding: 2px 7px !important;
+    border-radius: 6px !important;
+    white-space: nowrap !important;
+    margin-right: 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-productos .table-container,
+  html body.sp-es-movil #tab-productos .table-container > *,
+  html body.sp-es-movil #tab-productos table,
+  html body.sp-es-movil #tab-productos thead,
+  html body.sp-es-movil #tab-productos tbody,
+  html body.sp-es-movil #tab-productos tr,
+  html body.sp-es-movil #tab-productos td {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* Usar Flexbox en el <tr> para garantizar que nunca desborde el 100% del ancho */
+  html body.sp-es-movil #tabla-productos tr {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    width: 100% !important;
+    padding: 9px 10px 9px 2px !important;
+  }
+
+  /* Columna central (Nombre + Código) creada visualmente con grid interno o flex */
+  html body.sp-es-movil #tabla-productos tr {
+    display: grid !important;
+    grid-template-columns: 36px 1fr auto !important;
+    width: calc(100vw - 38px) !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-productos .table-container {
+    padding: 4px 10px 95px 10px !important;
+    overflow-x: hidden !important;
+  }
+
+  html body.sp-es-movil #tab-productos table > tbody#tabla-productos > tr {
+    display: grid !important;
+    grid-template-columns: 36px 1fr auto !important;
+    align-items: center !important;
+    gap: 2px 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 8px 14px 8px 2px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Celda 3 (Nombre): columna central con ancho controlado para que nunca empuje la derecha */
+  html body.sp-es-movil #tab-productos table > tbody#tabla-productos > tr > td:nth-child(3) {
+    grid-column: 2 / 3 !important;
+    grid-row: 1 / 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 175px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+  }
+
+  /* Celda 2 (Código): debajo del nombre */
+  html body.sp-es-movil #tab-productos table > tbody#tabla-productos > tr > td:nth-child(2) {
+    grid-column: 2 / 3 !important;
+    grid-row: 2 / 3 !important;
+    font-size: 11px !important;
+    color: #64748b !important;
+  }
+
+  /* Celda 6 (Precio): columna derecha completa */
+  html body.sp-es-movil #tab-productos table > tbody#tabla-productos > tr > td:nth-child(6) {
+    grid-column: 3 / 4 !important;
+    grid-row: 1 / 2 !important;
+    justify-self: end !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+
+  /* Celda 7 (Stock): píldora completa debajo del precio */
+  html body.sp-es-movil #tab-productos table > tbody#tabla-productos > tr > td:nth-child(7) {
+    grid-column: 3 / 4 !important;
+    grid-row: 2 / 3 !important;
+    justify-self: end !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    padding: 2px 7px !important;
+    border-radius: 6px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar la tabla de escritorio en Productos móvil y mostrar la lista nativa limpia */
+  html body.sp-es-movil #tab-productos .table-container > table {
+    display: none !important;
+  }
+  html body.sp-es-movil #sp-mob-lista-productos {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-item {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    padding: 11px 4px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    background: #ffffff !important;
+    cursor: pointer !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-item:active {
+    background: #f8fafc !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-avatar {
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    border-radius: 10px !important;
+    background: #dbeafe !important;
+    color: #1e40af !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-transform: uppercase !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-info {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-nombre {
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-codigo {
+    font-size: 11.5px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-der {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    gap: 4px !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-precio {
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+  }
+  html body.sp-es-movil .sp-mob-prod-stock {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    padding: 2px 8px !important;
+    border-radius: 6px !important;
+    white-space: nowrap !important;
+  }
+}
+@media (min-width: 769px) {
+  #sp-mob-lista-productos {
+    display: none !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Subir la lista de productos de Ventas hasta pegarse debajo del buscador */
+  html body.sp-es-movil #tab-ventas {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    gap: 4px !important;
+  }
+  html body.sp-es-movil #tab-ventas > aside {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-ventas > .toolbar {
+    flex: 0 0 auto !important;
+    margin-bottom: 0 !important;
+    padding-bottom: 4px !important;
+  }
+  html body.sp-es-movil #tab-ventas > .table-container {
+    flex: 1 1 auto !important;
+    margin-top: 0 !important;
+    padding-top: 4px !important;
+    max-height: calc(100dvh - 175px) !important;
+  }
+  /* Evitar que el importe derecho de cada tarjeta se recorte */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row {
+    padding-right: 12px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-clientes.active {
+    display: flex !important;
+    flex-direction: column !important;
+    background: #ffffff !important;
+    height: calc(100dvh - 56px) !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* Encabezado limpio "Clientes" + Lupa a la derecha */
+  html body.sp-es-movil .sp-mob-cli-header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 12px 16px 8px 16px !important;
+    background: #ffffff !important;
+    flex: 0 0 auto !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-header h2 {
+    margin: 0 !important;
+    flex: 1 !important;
+    text-align: center !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding-left: 28px !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-lupa {
+    background: transparent !important;
+    border: none !important;
+    color: #334155 !important;
+    padding: 4px !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  /* Ocultar el toolbar original de Clientes en móvil y mostrar buscador solo al tocar la lupa */
+  html body.sp-es-movil #tab-clientes > .toolbar {
+    display: none !important;
+    padding: 4px 16px 8px 16px !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  html body.sp-es-movil #tab-clientes.sp-cli-buscando > .toolbar {
+    display: flex !important;
+  }
+  html body.sp-es-movil #tab-clientes.sp-cli-buscando > .toolbar > *:not(input) {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-clientes.sp-cli-buscando > .toolbar input {
+    width: 100% !important;
+    height: 38px !important;
+    border: 1.5px solid #93c5fd !important;
+    border-radius: 10px !important;
+    padding: 0 12px !important;
+    font-size: 13.5px !important;
+  }
+
+  /* Ocultar tabla de escritorio y mostrar la lista nativa tipo agenda */
+  html body.sp-es-movil #tab-clientes .table-container {
+    flex: 1 1 auto !important;
+    background: #ffffff !important;
+    padding: 4px 16px 95px 16px !important;
+    overflow-y: auto !important;
+  }
+  html body.sp-es-movil #tab-clientes .table-container > table {
+    display: none !important;
+  }
+
+  html body.sp-es-movil #sp-mob-lista-clientes {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-letra {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #475569 !important;
+    padding: 10px 2px 4px 2px !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-item {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    padding: 10px 2px !important;
+    background: #ffffff !important;
+    cursor: pointer !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-item:active {
+    background: #f8fafc !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-avatar-wrap {
+    position: relative !important;
+    width: 42px !important;
+    height: 42px !important;
+    flex: 0 0 42px !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-avatar {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 50% !important;
+    background: #9a3412 !important;
+    color: #ffffff !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-transform: uppercase !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-badge {
+    position: absolute !important;
+    right: -2px !important;
+    bottom: -2px !important;
+    width: 16px !important;
+    height: 16px !important;
+    border-radius: 50% !important;
+    background: #1e293b !important;
+    color: #ffffff !important;
+    border: 1.5px solid #ffffff !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 9px !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-info {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-nombre {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-codigo {
+    font-size: 12px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-saldo {
+    flex: 0 0 auto !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #1d6ce0 !important;
+  }
+
+  /* Botón flotante azul "+" abajo a la derecha */
+  html body.sp-es-movil #tab-clientes .sp-mob-fab-cliente {
+    position: fixed !important;
+    right: 16px !important;
+    bottom: 74px !important;
+    width: 52px !important;
+    height: 52px !important;
+    border-radius: 14px !important;
+    background: #1d6ce0 !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-size: 28px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-shadow: 0 6px 16px rgba(29, 108, 224, 0.35) !important;
+    z-index: 900 !important;
+    cursor: pointer !important;
+  }
+}
+@media (min-width: 769px) {
+  .sp-mob-cli-header,
+  #sp-mob-lista-clientes,
+  .sp-mob-fab-cliente {
+    display: none !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Poner Nombre | Teléfono | Límite/Disponible | Registrar en UNA sola fila compacta */
+  html body.sp-es-movil #tab-clientes .toolbar:first-of-type,
+  html body.sp-es-movil #tab-clientes form,
+  html body.sp-es-movil #tab-clientes .sp-clientes-form {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 5px 8px !important;
+    margin: 0 !important;
+  }
+
+  html body.sp-es-movil #tab-clientes input[placeholder*="Nombre"] {
+    flex: 2 1 0 !important;
+    min-width: 0 !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 6px !important;
+  }
+  html body.sp-es-movil #tab-clientes input[placeholder*="Tel"] {
+    flex: 1.4 1 0 !important;
+    min-width: 0 !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 6px !important;
+  }
+  html body.sp-es-movil #tab-clientes input[type="number"],
+  html body.sp-es-movil #tab-clientes input[value="1000"] {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 5px !important;
+  }
+  html body.sp-es-movil #tab-clientes button[onclick*="Cliente"],
+  html body.sp-es-movil #tab-clientes .btn-primary {
+    flex: 0 0 auto !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 8px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Evitar que el botón flotante "+" tape el saldo derecho de Jose Palavecino */
+  html body.sp-es-movil .sp-mob-cli-saldo {
+    padding-right: 56px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Mostrar contenedores de Proveedores cuando se activa Proveedores */
+  html body.sp-es-movil #tab-clientes.sp-viendo-proveedores #sp-mob-lista-clientes {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-clientes.sp-viendo-proveedores .table-container > table {
+    display: table !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-clientes.sp-viendo-proveedores tbody tr {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 10px 8px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    background: #ffffff !important;
+  }
+  html body.sp-es-movil #tab-clientes input[placeholder*="Proveedor"],
+  html body.sp-es-movil #tab-clientes input[placeholder*="proveedor"] {
+    flex: 2 1 0 !important;
+    min-width: 0 !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 6px !important;
+  }
+  html body.sp-es-movil #tab-clientes button[onclick*="Proveedor"] {
+    flex: 0 0 auto !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 8px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-clientes.sp-viendo-proveedores #sp-mob-lista-proveedores {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-clientes:not(.sp-viendo-proveedores) #sp-mob-lista-proveedores {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-clientes.sp-viendo-proveedores .table-container > table {
+    display: none !important;
+  }
+  /* Avatar celeste para Proveedores */
+  html body.sp-es-movil .sp-mob-prov-avatar {
+    width: 42px !important;
+    height: 42px !important;
+    border-radius: 50% !important;
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-transform: uppercase !important;
+  }
+  html body.sp-es-movil .sp-mob-prov-badge {
+    position: absolute !important;
+    right: -2px !important;
+    bottom: -2px !important;
+    width: 16px !important;
+    height: 16px !important;
+    border-radius: 50% !important;
+    background: #0369a1 !important;
+    color: #ffffff !important;
+    border: 1.5px solid #ffffff !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 9px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Adaptar modales de Cuenta Corriente (Clientes y Proveedores) al ancho del celular */
+  html body.sp-es-movil #modal-estado-cuenta-cliente > div,
+  html body.sp-es-movil [id*="modal-cuenta-proveedor"] > div,
+  html body.sp-es-movil [id*="cuenta-corriente"] > div {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 85dvh !important;
+    padding: 16px 14px !important;
+    border-radius: 16px !important;
+    box-sizing: border-box !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  /* Título y resumen compactos */
+  html body.sp-es-movil #modal-estado-cuenta-cliente h2,
+  html body.sp-es-movil #modal-estado-cuenta-cliente h3,
+  html body.sp-es-movil [id*="cuenta-proveedor"] h2,
+  html body.sp-es-movil [id*="cuenta-proveedor"] h3 {
+    font-size: 16px !important;
+    margin-bottom: 6px !important;
+  }
+
+  /* Tabla dentro del modal sin scroll horizontal: ajustar letras y columnas al ancho móvil */
+  html body.sp-es-movil #modal-estado-cuenta-cliente .table-container,
+  html body.sp-es-movil [id*="cuenta-proveedor"] .table-container,
+  html body.sp-es-movil [id*="cuenta-corriente"] .table-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    padding: 0 !important;
+    margin: 10px 0 !important;
+  }
+  html body.sp-es-movil #modal-estado-cuenta-cliente table,
+  html body.sp-es-movil [id*="cuenta-proveedor"] table,
+  html body.sp-es-movil [id*="cuenta-corriente"] table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+  }
+  html body.sp-es-movil #modal-estado-cuenta-cliente th,
+  html body.sp-es-movil #modal-estado-cuenta-cliente td,
+  html body.sp-es-movil [id*="cuenta-proveedor"] th,
+  html body.sp-es-movil [id*="cuenta-proveedor"] td,
+  html body.sp-es-movil [id*="cuenta-corriente"] th,
+  html body.sp-es-movil [id*="cuenta-corriente"] td {
+    font-size: 10px !important;
+    padding: 6px 3px !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    text-align: center !important;
+  }
+
+  /* Botones inferiores (WhatsApp + Cerrar) bien alineados en 1 o 2 filas cómodas */
+  html body.sp-es-movil #modal-estado-cuenta-cliente > div > div:last-child,
+  html body.sp-es-movil [id*="cuenta-proveedor"] > div > div:last-child,
+  html body.sp-es-movil [id*="cuenta-corriente"] > div > div:last-child {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    justify-content: stretch !important;
+  }
+  html body.sp-es-movil #modal-estado-cuenta-cliente > div > div:last-child button,
+  html body.sp-es-movil [id*="cuenta-proveedor"] > div > div:last-child button,
+  html body.sp-es-movil [id*="cuenta-corriente"] > div > div:last-child button {
+    flex: 1 1 auto !important;
+    height: 38px !important;
+    font-size: 12.5px !important;
+    padding: 0 10px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-clientes .sp-mob-fab-cliente {
+    display: none !important;
+  }
+  html body.sp-es-movil .sp-mob-cli-saldo {
+    padding-right: 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Evitar que la lista de Ventas baje al volver desde Clientes, Productos o Inventarios */
+  html body.sp-es-movil #tab-ventas.active,
+  html body.sp-es-movil #tab-ventas.active > .split-view,
+  html body.sp-es-movil #tab-ventas.active .split-left {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+    gap: 4px !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active .table-container {
+    flex: 1 1 auto !important;
+    margin-top: 0 !important;
+    padding-top: 2px !important;
+  }
+
+  /* Dar espacio suficiente a la derecha para que $ 196.010,00 y $ 2.325,00 entren completos */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row {
+    padding-right: 16px !important;
+    box-sizing: border-box !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-ventas.active {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    gap: 0 !important;
+    padding-top: 0 !important;
+  }
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    margin: 0 !important;
+    padding: 6px 10px !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  /* Quitar el hueco blanco entre el buscador (.toolbar) y la lista de productos (#tabla-ticket) */
+  html body.sp-es-movil #tab-ventas.active > .toolbar ~ * {
+    margin-top: 0 !important;
+    padding-top: 2px !important;
+  }
+  html body.sp-es-movil #tab-ventas.active #tabla-ticket {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+  /* Asegurar que el importe total de la derecha ($ 196.010,00) nunca se corte */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:last-child {
+    padding-right: 12px !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-ventas .toolbar {
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 6px 10px !important;
+    margin: 0 !important;
+  }
+  html body.sp-es-movil #sp-f1-tabla-ventas thead,
+  html body.sp-es-movil #sp-f1-tabla-ventas colgroup {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-ventas > .table-container {
+    margin-top: 0 !important;
+    padding-top: 4px !important;
+    flex: 1 1 auto !important;
+  }
+  html body.sp-es-movil #sp-f1-tabla-ventas {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Quitar cualquier altura mínima o espacio extra dentro del bloque superior de búsqueda de Ventas */
+  html body.sp-es-movil #tab-ventas .toolbar,
+  html body.sp-es-movil #tab-ventas .sp-ventas-codigo-grupo,
+  html body.sp-es-movil #tab-ventas .sp-ventas-busqueda-wrap {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding-bottom: 4px !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* Si el hueco blanco lo generaba el scroll o un padding-top en .table-container / tbody */
+  html body.sp-es-movil #tab-ventas .table-container {
+    padding-top: 2px !important;
+    margin-top: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+  }
+
+  /* 2. Dar un poco más de espacio a la derecha de cada tarjeta para que $ 196.010,00 entre entero */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row {
+    padding-right: 18px !important;
+  }
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row td:nth-child(5) {
+    font-size: 13px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Ocultar #tab-ventas cuando no está activo */
+  html body.sp-es-movil #tab-ventas:not(.active) {
+    display: none !important;
+  }
+
+  /* 2. Subir las tarjetas de Ventas justo debajo de "Buscar por código..." */
+  html body.sp-es-movil #tab-ventas.active {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    height: calc(100dvh - 56px) !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    flex: 0 0 auto !important;
+    height: 56px !important;
+    min-height: 56px !important;
+    max-height: 56px !important;
+    padding: 6px 12px !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil #sp-ventas-sugerencias:empty {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 6px 10px 135px 10px !important;
+    display: block !important;
+  }
+  html body.sp-es-movil #sp-f1-tabla-ventas {
+    margin: 0 !important;
+    padding: 0 !important;
+    border-spacing: 0 6px !important;
+  }
+
+  /* 3. Que el importe derecho ($ 196.010,00 y $ 2.325,00) entre completo */
+  html body.sp-es-movil #tabla-ticket tr.sp-f1-card-row {
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 8px 12px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body:not(.dark-mode).sp-es-movil #tab-ventas.active,
+  html body.dark-mode.sp-es-movil #tab-ventas.active {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+  }
+
+  html body:not(.dark-mode).sp-es-movil #tab-ventas.active > .toolbar,
+  html body.dark-mode.sp-es-movil #tab-ventas.active > .toolbar {
+    margin: 0 !important;
+    padding: 6px 12px !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  html body:not(.dark-mode).sp-es-movil #tab-ventas.active > .table-container,
+  html body.dark-mode.sp-es-movil #tab-ventas.active > .table-container {
+    margin-top: 0 !important;
+    padding-top: 4px !important;
+    height: auto !important;
+    flex: 1 1 auto !important;
+  }
+
+  html body:not(.dark-mode).sp-es-movil #sp-f1-tabla-ventas,
+  html body.dark-mode.sp-es-movil #sp-f1-tabla-ventas {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  html body:not(.dark-mode).sp-es-movil #sp-f1-tabla-ventas thead,
+  html body.dark-mode.sp-es-movil #sp-f1-tabla-ventas thead {
+    display: none !important;
+    height: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Anular el grid-template-areas de #tab-ventas en móvil para eliminar el hueco superior al volver */
+  html body.sp-es-movil #tab-ventas.active {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-areas: none !important;
+    grid-template-rows: none !important;
+    grid-template-columns: none !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .toolbar,
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    grid-area: auto !important;
+    margin: 0 !important;
+  }
+
+  /* 2. Anular los width: 11% / 33% / 14% de styles.css en las tarjetas móviles de Ventas */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding: 8px 12px !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(1) {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+    padding: 0 0 4px 0 !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(2),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(3),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(4),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(5) {
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Fijar la posición exacta de la lista de Ventas debajo del buscador para que NUNCA baje */
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    position: fixed !important;
+    top: 46px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 56px !important;
+    z-index: 50 !important;
+    background: #ffffff !important;
+    padding: 6px 12px !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    position: fixed !important;
+    top: 102px !important;
+    bottom: 124px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 8px 12px 16px 12px !important;
+    overflow-y: auto !important;
+    background: #ffffff !important;
+    z-index: 40 !important;
+  }
+
+  /* 2. Tarjeta limpia de producto en Ventas: Nombre arriba (td 2) + controles e importe completo abajo */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding: 8px 12px !important;
+    margin-bottom: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Ocultar Código (1), Stock (6) y Quitar (7) */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(1),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(6),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(7) {
+    display: none !important;
+  }
+
+  /* Mostrar Descripción (2) arriba a ancho completo */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(2) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 0 6px 0 !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Fila inferior: Cantidad (4) izquierda | Precio unitario (3) centro | Importe (5) derecha */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(4) {
+    order: 2 !important;
+    width: auto !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(3) {
+    order: 3 !important;
+    width: auto !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    color: #64748b !important;
+  }
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(5) {
+    order: 4 !important;
+    width: auto !important;
+    padding: 0 !important;
+    font-size: 13.5px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Subir el buscador pegado a la barra azul superior */
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    top: 42px !important;
+    height: 52px !important;
+    padding: 4px 12px !important;
+  }
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    top: 94px !important;
+  }
+
+  /* Hacer visibles y nítidas todas las celdas de la tarjeta de Ventas */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(2),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(3),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(4),
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(5) {
+    display: flex !important;
+    align-items: center !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    color: #0f172a !important;
+  }
+
+  /* Nombre del producto arriba a ancho completo */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:nth-child(2) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    padding: 0 0 6px 0 !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Mostrar el <td colspan="7"> único de cada tarjeta de Ventas */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row {
+    display: block !important;
+    width: 100% !important;
+    padding: 8px 10px !important;
+    margin-bottom: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td[colspan="7"],
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row > td:first-child {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  /* Dar aire a la derecha de .sp-f1-product-card para que $ 196.010,00 entre completo */
+  html body.sp-es-movil .sp-f1-product-card {
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding-right: 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil .sp-mob-inv-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    padding: 10px 12px 6px 12px !important;
+    background: #ffffff !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 7px !important;
+    padding: 9px 10px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    text-align: left !important;
+    line-height: 1.2 !important;
+    cursor: pointer !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn:active {
+    background: #eff6ff !important;
+    border-color: #93c5fd !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn-ico {
+    font-size: 15px !important;
+    flex: 0 0 auto !important;
+  }
+}
+@media (min-width: 769px) {
+  .sp-mob-inv-grid {
+    display: none !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Ocultar todo el historial de tickets y filtros debajo de los botones en #tab-historial */
+  html body.sp-es-movil #tab-historial > *:not(.sp-mob-inv-grid) {
+    display: none !important;
+  }
+
+  /* 2. Limpiar el fondo de #tab-historial y apilar mejor los botones de 2 en 2 */
+  html body.sp-es-movil #tab-historial.active {
+    display: flex !important;
+    flex-direction: column !important;
+    background: #ffffff !important;
+    padding: 8px 14px 80px 14px !important;
+    min-height: calc(100dvh - 56px) !important;
+  }
+
+  html body.sp-es-movil .sp-mob-inv-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    padding: 8px 0 !important;
+    width: 100% !important;
+  }
+
+  html body.sp-es-movil .sp-mob-inv-btn {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    min-height: 76px !important;
+    padding: 14px 12px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    line-height: 1.25 !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+  }
+
+  html body.sp-es-movil .sp-mob-inv-btn-ico {
+    font-size: 22px !important;
+    line-height: 1 !important;
+  }
+
+  /* Hacer que el 5to botón ("Avisos") ocupe todo el ancho inferior para quedar simétrico */
+  html body.sp-es-movil .sp-mob-inv-grid .sp-mob-inv-btn:last-child {
+    grid-column: 1 / -1 !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    min-height: 54px !important;
+    gap: 10px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Cuando se abre una sección desde Inventarios, ocultar buscador y "+" flotante de Productos */
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos .toolbar,
+  html body.sp-es-movil.sp-desde-inventarios .sp-mob-fab-producto,
+  html body.sp-es-movil.sp-desde-inventarios #sp-mob-lista-productos {
+    display: none !important;
+  }
+
+  /* Hacer que la vista abierta (Más vendidos, Stock y Vencimientos, Ofertas, Reporte) ocupe todo el alto limpio */
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos.active {
+    padding: 8px 10px 76px 10px !important;
+    overflow-y: auto !important;
+    height: calc(100dvh - 56px) !important;
+  }
+
+  /* Asegurar que el modal de Avisos (#panel-avisos) siempre aparezca por encima de todo */
+  html body.sp-es-movil #panel-avisos:not([hidden]) {
+    display: flex !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2500 !important;
+    background: rgba(15, 23, 42, 0.5) !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 16px !important;
+  }
+  html body.sp-es-movil #panel-avisos .sp-avisos-config-panel {
+    width: 100% !important;
+    max-width: 380px !important;
+    border-radius: 16px !important;
+    padding: 18px 16px !important;
+  }
+
+  /* Adaptar las tablas de Más vendidos, Stock y Vencimientos y Ofertas al ancho móvil sin cortar columnas */
+  html body.sp-es-movil .sp-vista-bajo-stock .table-container,
+  html body.sp-es-movil .sp-vista-mas-vendidos .table-container,
+  html body.sp-es-movil .sp-vista-promociones .table-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    padding: 0 !important;
+    margin-top: 8px !important;
+  }
+  html body.sp-es-movil .sp-vista-bajo-stock table,
+  html body.sp-es-movil .sp-vista-mas-vendidos table,
+  html body.sp-es-movil .sp-vista-promociones table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+  }
+  html body.sp-es-movil .sp-vista-bajo-stock th,
+  html body.sp-es-movil .sp-vista-bajo-stock td,
+  html body.sp-es-movil .sp-vista-mas-vendidos th,
+  html body.sp-es-movil .sp-vista-mas-vendidos td,
+  html body.sp-es-movil .sp-vista-promociones th,
+  html body.sp-es-movil .sp-vista-promociones td {
+    font-size: 10px !important;
+    padding: 6px 3px !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+  /* Ocultar columna Código (1ra) en Más vendidos móvil para dar aire a Descripción, Vend., Stock, Recaudado y Ganancia */
+  html body.sp-es-movil .sp-vista-mas-vendidos th:nth-child(1),
+  html body.sp-es-movil .sp-vista-mas-vendidos td:nth-child(1) {
+    display: none !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar buscador y "+" de Productos cuando se abre un apartado desde Inventarios */
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .toolbar,
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .sp-mob-prod-search-bar,
+  html body.sp-es-movil.sp-desde-inventarios .sp-mob-fab-producto,
+  html body.sp-es-movil.sp-desde-inventarios #sp-mob-lista-productos,
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .table-container {
+    display: none !important;
+  }
+
+  /* Asegurar que #panel-reporte-inventario se muestre nítido en pantalla al abrir Reporte */
+  html body.sp-es-movil #panel-reporte-inventario:not([hidden]) {
+    display: block !important;
+    width: 100% !important;
+    padding: 12px !important;
+    background: #ffffff !important;
+    border-radius: 14px !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil .reporte-inventario-finanzas {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+  html body.sp-es-movil .reporte-inventario-separador {
+    display: none !important;
+  }
+
+  /* Convertir cada fila de Más Vendidos / Stock y Vencimientos en tarjeta limpia sin cortar números */
+  html body.sp-es-movil .sp-vista-mas-vendidos table thead,
+  html body.sp-es-movil .sp-vista-bajo-stock table thead,
+  html body.sp-es-movil .sp-vista-promociones table thead {
+    display: none !important;
+  }
+  html body.sp-es-movil .sp-vista-mas-vendidos table,
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody,
+  html body.sp-es-movil .sp-vista-bajo-stock table,
+  html body.sp-es-movil .sp-vista-bajo-stock tbody {
+    display: block !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody tr,
+  html body.sp-es-movil .sp-vista-bajo-stock tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px 10px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 8px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #1d6ce0 !important;
+    border-radius: 10px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  /* Ocultar columna Código (1ra) en móvil */
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody td:nth-child(1),
+  html body.sp-es-movil .sp-vista-bajo-stock tbody td:nth-child(1) {
+    display: none !important;
+  }
+  /* Descripción (2da celda): arriba ocupando el 100% */
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody td:nth-child(2),
+  html body.sp-es-movil .sp-vista-bajo-stock tbody td:nth-child(2) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding: 0 0 4px 0 !important;
+    text-align: left !important;
+  }
+  /* Resto de celdas abajo en una sola línea sin partir números */
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody td:nth-child(n+3),
+  html body.sp-es-movil .sp-vista-bajo-stock tbody td:nth-child(n+3) {
+    width: auto !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody td:nth-child(3)::before { content: "Vend: "; color: #64748b; font-weight: 500; }
+  html body.sp-es-movil .sp-vista-mas-vendidos tbody td:nth-child(4)::before { content: "Stock: "; color: #64748b; font-weight: 500; }
+}
+@media (max-width: 768px) {
+  
+
+@media (max-width: 768px) {
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .sp-productos-menu,
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .toolbar,
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .table-container,
+  html body.sp-es-movil.sp-desde-inventarios .sp-mob-fab-producto,
+  html body.sp-es-movil.sp-desde-inventarios #sp-mob-lista-productos {
+    display: none !important;
+  }
+
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos.active {
+    display: flex !important;
+    flex-direction: column !important;
+    background: #ffffff !important;
+    padding: 8px 12px 76px 12px !important;
+    min-height: calc(100dvh - 56px) !important;
+  }
+
+  html body.sp-es-movil #panel-reporte-inventario:not([hidden]) {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar buscador inferior y "+" de Productos cuando se navega desde Inventarios */
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .toolbar,
+  html body.sp-es-movil.sp-desde-inventarios .sp-mob-prod-bottom-bar,
+  html body.sp-es-movil.sp-desde-inventarios [class*="prod-search"],
+  html body.sp-es-movil.sp-desde-inventarios [class*="fab-prod"],
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos > .table-container {
+    display: none !important;
+  }
+
+  /* Hacer que la vista abierta (#vista-mas-vendidos, #vista-bajo-stock, #vista-promociones, #panel-reporte-inventario) ocupe todo el espacio limpio */
+  html body.sp-es-movil.sp-desde-inventarios #tab-productos.active {
+    padding: 8px 12px 72px 12px !important;
+    background: #ffffff !important;
+  }
+
+  /* Convertir la tabla de Más vendidos en tarjetas limpias sin partir números */
+  html body.sp-es-movil #vista-mas-vendidos table,
+  html body.sp-es-movil #vista-mas-vendidos tbody,
+  html body.sp-es-movil #vista-bajo-stock table,
+  html body.sp-es-movil #vista-bajo-stock tbody {
+    display: block !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #vista-mas-vendidos thead,
+  html body.sp-es-movil #vista-bajo-stock thead {
+    display: none !important;
+  }
+  html body.sp-es-movil #vista-mas-vendidos tbody tr,
+  html body.sp-es-movil #vista-bajo-stock tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px 10px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 8px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #1d6ce0 !important;
+    border-radius: 10px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil #vista-mas-vendidos tbody tr td:nth-child(1),
+  html body.sp-es-movil #vista-bajo-stock tbody tr td:nth-child(1) {
+    display: none !important;
+  }
+  html body.sp-es-movil #vista-mas-vendidos tbody tr td:nth-child(2),
+  html body.sp-es-movil #vista-bajo-stock tbody tr td:nth-child(2) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil #vista-mas-vendidos tbody tr td:nth-child(n+3),
+  html body.sp-es-movil #vista-bajo-stock tbody tr td:nth-child(n+3) {
+    display: inline-block !important;
+    width: auto !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-historial > *:not(.sp-mob-inv-grid):not(.sp-mob-inv-visor) {
+    display: none !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    padding: 4px 0 20px 0;
+  }
+  html body.sp-es-movil .sp-mob-inv-volver {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 10px 14px;
+    background: #1e293b;
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body {
+    width: 100%;
+    overflow-x: hidden;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body #panel-avisos {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body .sp-avisos-config-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: 1px solid #e2e8f0 !important;
+  }
+  /* Tarjetas limpias para Más vendidos y Stock y Vencimientos dentro de Inventarios */
+  html body.sp-es-movil .sp-mob-inv-visor-body table,
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body thead {
+    display: none !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px 10px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 8px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #1d6ce0 !important;
+    border-radius: 10px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr td:nth-child(1) {
+    display: none !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr td:nth-child(2) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr td:nth-child(n+3) {
+    display: inline-block !important;
+    width: auto !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor[style*="flex"] {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-mob-inv-visor-body > * {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    z-index: 1 !important;
+  }
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .reporte-inventario,
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-avisos-config-panel {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 12px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    box-sizing: border-box !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar la barra de botones cuando el visor de un apartado esté abierto */
+  html body.sp-es-movil #tab-historial:has(#sp-mob-inv-visor[style*="flex"]) .sp-mob-inv-grid {
+    display: none !important;
+  }
+
+  /* Botones compactos en línea (ícono + texto al lado, 2 por fila, bajitos y prolijos) */
+  html body.sp-es-movil .sp-mob-inv-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    padding: 4px 0 8px 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    min-height: 36px !important;
+    padding: 6px 9px !important;
+    border-radius: 9px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn-ico {
+    font-size: 14px !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-grid .sp-mob-inv-btn:last-child {
+    grid-column: 1 / -1 !important;
+    min-height: 34px !important;
+    padding: 6px 10px !important;
+  }
+
+  /* Reducir tamaño de encabezados, botones internos y tarjetas dentro de los apartados de Inventarios */
+  html body.sp-es-movil .sp-mob-inv-volver {
+    padding: 7px 12px !important;
+    font-size: 11.5px !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body h2 {
+    font-size: 14px !important;
+    margin: 2px 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body p {
+    font-size: 11px !important;
+    margin: 0 0 6px 0 !important;
+    line-height: 1.25 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body .btn,
+  html body.sp-es-movil .sp-mob-inv-visor-body .sp-promos-tab {
+    font-size: 11px !important;
+    padding: 6px 8px !important;
+    min-height: 32px !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen {
+    gap: 6px !important;
+    margin: 6px 0 !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen > div {
+    padding: 6px 8px !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen span {
+    font-size: 9px !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen strong {
+    font-size: 12px !important;
+  }
+
+  /* Quitar prefijos "Vend:" / "Stock:" en Stock y Vencimientos y en Promociones */
+  html body.sp-es-movil #vista-bajo-stock tbody td::before,
+  html body.sp-es-movil #vista-promociones tbody td::before {
+    content: none !important;
+  }
+
+  /* Evitar que "ACTIVA" y "Pausar" se partan en Promociones */
+  html body.sp-es-movil #vista-promociones tbody tr td {
+    white-space: nowrap !important;
+    font-size: 11px !important;
+  }
+  html body.sp-es-movil #vista-promociones tbody tr td:nth-child(2) {
+    white-space: normal !important;
+    font-size: 12.5px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil .sp-mob-inv-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    padding: 4px 0 8px 0 !important;
+    scrollbar-width: none !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-grid::-webkit-scrollbar {
+    display: none !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn {
+    flex: 0 0 auto !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    min-height: 32px !important;
+    padding: 5px 9px !important;
+    border-radius: 999px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-grid .sp-mob-inv-btn:last-child {
+    grid-column: auto !important;
+    min-height: 32px !important;
+    padding: 5px 9px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil .sp-mob-inv-grid {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+    padding: 4px 0 8px 0 !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 6px 2px !important;
+    gap: 3px !important;
+    font-size: 9.5px !important;
+    border-radius: 8px !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-btn-ico {
+    font-size: 11px !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-grid .sp-mob-inv-btn:last-child {
+    grid-column: auto !important;
+    padding: 6px 2px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Achicar todo el contenido dentro de los apartados de Inventarios */
+  html body.sp-es-movil .sp-mob-inv-visor {
+    gap: 6px !important;
+    padding: 2px 0 12px 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-volver {
+    padding: 5px 10px !important;
+    font-size: 11px !important;
+    border-radius: 7px !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body h2 {
+    font-size: 12.5px !important;
+    margin: 2px 0 1px 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body p {
+    font-size: 10px !important;
+    margin: 0 0 4px 0 !important;
+    line-height: 1.2 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body .btn,
+  html body.sp-es-movil .sp-mob-inv-visor-body .sp-promos-tab {
+    font-size: 10px !important;
+    padding: 4px 6px !important;
+    min-height: 26px !important;
+    border-radius: 7px !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen {
+    gap: 4px !important;
+    margin: 4px 0 6px 0 !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen > div {
+    padding: 4px 6px !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen span {
+    font-size: 8px !important;
+  }
+  html body.sp-es-movil .sp-mv-resumen strong {
+    font-size: 11px !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr {
+    padding: 6px 9px !important;
+    margin-bottom: 5px !important;
+    gap: 2px 8px !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr td:nth-child(2) {
+    font-size: 11.5px !important;
+    padding: 0 !important;
+  }
+  html body.sp-es-movil .sp-mob-inv-visor-body tbody tr td:nth-child(n+3) {
+    font-size: 10.5px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Scroll vertical fluido en Inventarios y en cada apartado abierto */
+  html body.sp-es-movil #tab-historial.active {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100dvh - 98px) !important;
+    max-height: calc(100dvh - 98px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 6px 10px 24px 10px !important;
+    box-sizing: border-box !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 5px !important;
+    width: 100% !important;
+    flex: 1 1 auto !important;
+    overflow-y: auto !important;
+    padding-bottom: 18px !important;
+  }
+
+  /* 2. Achicar encabezados, botones, resumen y tarjetas con alta especificidad */
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-mob-inv-volver {
+    padding: 4px 10px !important;
+    font-size: 10.5px !important;
+    min-height: 26px !important;
+    border-radius: 6px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor h2 {
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+    margin: 2px 0 !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor p {
+    font-size: 9.5px !important;
+    line-height: 1.2 !important;
+    margin: 0 0 4px 0 !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .btn,
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor button:not(.sp-mob-inv-volver) {
+    font-size: 9.5px !important;
+    padding: 4px 6px !important;
+    min-height: 24px !important;
+    height: auto !important;
+    border-radius: 6px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-mv-resumen,
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor [class*="resumen"] {
+    gap: 4px !important;
+    margin: 3px 0 5px 0 !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-mv-resumen > div,
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor [class*="resumen-card"] {
+    padding: 4px 5px !important;
+    border-radius: 7px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-mv-resumen span {
+    font-size: 7.5px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .sp-mv-resumen strong {
+    font-size: 10.5px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor .table-container {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor tbody tr {
+    padding: 5px 8px !important;
+    margin-bottom: 4px !important;
+    gap: 2px 6px !important;
+    border-radius: 7px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor tbody tr td:nth-child(2) {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+  }
+
+  html body.sp-es-movil #tab-historial #sp-mob-inv-visor tbody tr td:nth-child(n+3) {
+    font-size: 10px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. STOCK Y VENCIMIENTOS (#vista-bajo-stock) igual que Vendidos */
+  html body.sp-es-movil #vista-bajo-stock tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px 8px !important;
+    padding: 7px 10px !important;
+    margin-bottom: 6px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #f59e0b !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil #vista-bajo-stock tbody tr > td {
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    font-size: 10.5px !important;
+    white-space: nowrap !important;
+  }
+  html body.sp-es-movil #vista-bajo-stock tbody tr > td:nth-child(2) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: normal !important;
+    margin-bottom: 2px !important;
+  }
+  html body.sp-es-movil #vista-bajo-stock tbody tr > td:nth-child(4)::before { content: "Stock: "; color: #64748b; font-weight: 500; }
+  html body.sp-es-movil #vista-bajo-stock tbody tr > td:nth-child(5)::before { content: "Mín: "; color: #64748b; font-weight: 500; }
+
+  /* 2. OFERTAS Y MAYORISTA (#vista-promociones) igual que Vendidos */
+  html body.sp-es-movil #vista-promociones tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 5px 6px !important;
+    padding: 7px 10px !important;
+    margin-bottom: 6px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #1d6ce0 !important;
+    border-radius: 8px !important;
+  }
+  html body.sp-es-movil #vista-promociones tbody tr > td {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
+  /* Nombre del producto arriba a ancho completo (1ra celda en promociones) */
+  html body.sp-es-movil #vista-promociones tbody tr > td:nth-child(1) {
+    display: block !important;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    white-space: normal !important;
+    margin-bottom: 2px !important;
+  }
+  /* Evitar que ACTIVA o Pausar se partan en letras verticales */
+  html body.sp-es-movil #vista-promociones tbody tr > td span,
+  html body.sp-es-movil #vista-promociones tbody tr > td button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 2px 6px !important;
+    font-size: 9.5px !important;
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Subir el buscador de Ventas pegado a la cabecera superior (eliminando la franja blanca) */
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    top: 34px !important;
+    height: 48px !important;
+    padding: 4px 10px !important;
+    border-radius: 14px 14px 0 0 !important;
+  }
+
+  /* 2. Subir la lista de productos de Ventas justo debajo del buscador */
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    top: 82px !important;
+    padding-top: 6px !important;
+  }
+
+  /* 3. Dar margen derecho a las tarjetas de Ventas para que $ 12.920,00 entre completo sin cortar el último dígito */
+  html body.sp-es-movil #tab-ventas #sp-f1-tabla-ventas > tbody#tabla-ticket > tr.sp-f1-card-row {
+    padding: 8px 10px !important;
+  }
+  html body.sp-es-movil .sp-f1-product-card {
+    padding-right: 10px !important;
+    gap: 6px !important;
+  }
+  html body.sp-es-movil .sp-f1-product-card [class*="total"],
+  html body.sp-es-movil .sp-f1-product-card [class*="subtotal"],
+  html body.sp-es-movil .sp-f1-product-card [class*="importe"] {
+    padding-right: 4px !important;
+    font-size: 13px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Subir el buscador pegado al borde de la cabecera azul superior */
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    position: fixed !important;
+    top: 38px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 46px !important;
+    padding: 4px 10px !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    z-index: 60 !important;
+  }
+
+  /* Subir la lista de tarjetas justo debajo del buscador */
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    position: fixed !important;
+    top: 84px !important;
+    bottom: 122px !important;
+    left: 0 !important;
+    right: 0 !important;
+    padding-top: 4px !important;
+  }
+
+  /* Asegurar que el importe derecho ($ 12.920,00) entre completo en la tarjeta */
+  html body.sp-es-movil .sp-f1-product-card {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    padding: 0 6px 0 0 !important;
+    box-sizing: border-box !important;
+  }
+  html body.sp-es-movil .sp-f1-product-card > *:last-child {
+    margin-right: 4px !important;
+    font-size: 12.5px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Quitar borde redondeado y hueco superior de #tab-ventas para que no quede franja blanca */
+  html body.sp-es-movil #tab-ventas,
+  html body.sp-es-movil #tab-ventas.active {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  /* Pegar el buscador justo debajo de .sp-mob-topbar (sin franja blanca arriba) */
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    position: fixed !important;
+    top: 56px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 46px !important;
+    padding: 4px 10px !important;
+    margin: 0 !important;
+    border: none !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    background: #ffffff !important;
+    z-index: 800 !important;
+  }
+
+  /* Pegar la lista de tarjetas justo debajo del buscador */
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    position: fixed !important;
+    top: 102px !important;
+    bottom: 122px !important;
+    left: 0 !important;
+    right: 0 !important;
+    padding-top: 6px !important;
+    border: none !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil .sp-mob-topbar {
+    padding: 6px 12px !important;
+    min-height: 38px !important;
+    height: 38px !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    position: fixed !important;
+    top: 38px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 44px !important;
+    padding: 2px 10px !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .toolbar > * {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    position: fixed !important;
+    top: 82px !important;
+    bottom: 122px !important;
+    left: 0 !important;
+    right: 0 !important;
+    padding-top: 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil .sp-mob-topbar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 12px !important;
+    margin: 0 !important;
+    z-index: 900 !important;
+  }
+
+  html body.sp-es-movil #tab-ventas::before,
+  html body.sp-es-movil #tab-ventas > .toolbar::before,
+  html body.sp-es-movil .sp-ventas-codigo-grupo::before {
+    content: none !important;
+    display: none !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .toolbar {
+    position: fixed !important;
+    top: 38px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 4px 10px !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    background: #ffffff !important;
+    z-index: 850 !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active .sp-ventas-codigo-grupo {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active #input-codigo {
+    margin: 0 !important;
+    height: 36px !important;
+  }
+
+  html body.sp-es-movil #tab-ventas.active > .table-container {
+    position: fixed !important;
+    top: 82px !important;
+    bottom: 122px !important;
+    left: 0 !important;
+    right: 0 !important;
+    padding-top: 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Contenedor principal de Corte con scroll vertical fluido y ancho 100% */
+  html body.sp-es-movil #tab-corte.active {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    height: calc(100dvh - 96px) !important;
+    max-height: calc(100dvh - 96px) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 8px 10px 28px 10px !important;
+    box-sizing: border-box !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  /* 2. Cabecera y pills compactos en Corte */
+  html body.sp-es-movil #tab-corte .sp-caja-pro-header {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    padding: 10px !important;
+    border-radius: 12px !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-pro-title-row h1 {
+    font-size: 15px !important;
+    margin: 0 !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-pro-pills {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-pill {
+    font-size: 10px !important;
+    padding: 3px 7px !important;
+  }
+
+  /* 3. Botones de acción de Corte compactos en 2 columnas */
+  html body.sp-es-movil #tab-corte .sp-caja-pro-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-pro-actions .btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 10.5px !important;
+    padding: 7px 6px !important;
+    min-height: 32px !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  html body.sp-es-movil #tab-corte #btn-cerrar-turno {
+    grid-column: 1 / -1 !important;
+    font-size: 11.5px !important;
+    padding: 9px 10px !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-top-session-btns {
+    grid-column: 1 / -1 !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  /* 4. Apilar Arqueo y Tickets del Turno en 1 sola columna vertical al 100% del ancho */
+  html body.sp-es-movil #tab-corte .sp-caja-pro-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 10px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-card h2 {
+    font-size: 13px !important;
+  }
+
+  /* 5. Historial de Cortes de Caja sin scroll horizontal */
+  html body.sp-es-movil #tab-corte .table-container {
+    width: 100% !important;
+    overflow-x: auto !important;
+  }
+  html body.sp-es-movil #tab-corte table th,
+  html body.sp-es-movil #tab-corte table td {
+    font-size: 10.5px !important;
+    padding: 6px 4px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-corte.active {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    position: fixed !important;
+    inset: 38px 0 56px 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 10px 10px 28px 10px !important;
+    background: #f1f5f9 !important;
+    box-sizing: border-box !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  /* Liberar altura fija de TODAS las tarjetas internas de Corte para que nunca se encimen */
+  html body.sp-es-movil #tab-corte .sp-caja-pro-header,
+  html body.sp-es-movil #tab-corte .sp-caja-pro-grid,
+  html body.sp-es-movil #tab-corte .sp-caja-card,
+  html body.sp-es-movil #tab-corte .sp-caja-tickets-card,
+  html body.sp-es-movil #tab-corte .sp-caja-arqueo-card,
+  html body.sp-es-movil #tab-corte .sp-caja-table-wrap,
+  html body.sp-es-movil #tab-corte .sp-arqueo-body,
+  html body.sp-es-movil #tab-corte .sp-caja-historial-card {
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    flex: none !important;
+  }
+
+  html body.sp-es-movil #tab-corte .sp-caja-pro-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-corte .sp-caja-pro-actions {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-top-session-btns {
+    display: contents !important;
+  }
+  html body.sp-es-movil #tab-corte .sp-caja-pro-actions .btn,
+  html body.sp-es-movil #tab-corte #btn-cerrar-turno {
+    grid-column: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 6px 2px !important;
+    min-height: 28px !important;
+    font-size: 9.5px !important;
+    border-radius: 7px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Cabecera limpia de Historial de Cortes de Caja */
+  html body.sp-es-movil #sp-caja-historial-card .sp-caja-card-head {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #sp-caja-historial-card .sp-caja-card-head > div {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+  html body.sp-es-movil #filtro-usuario-cortes {
+    padding: 5px 8px !important;
+    font-size: 11px !important;
+    min-width: 0 !important;
+    max-width: 145px !important;
+  }
+  html body.sp-es-movil #btn-toggle-historial-cortes {
+    padding: 6px 10px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+
+  /* 2. Lista de cortes sin scroll horizontal y sin textos encimados */
+  html body.sp-es-movil #historial-cortes {
+    width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow-x: hidden !important;
+    overflow-y: visible !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+  html body.sp-es-movil #historial-cortes > div,
+  html body.sp-es-movil #historial-cortes > article,
+  html body.sp-es-movil #historial-cortes li {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 10px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+    white-space: normal !important;
+    line-height: 1.35 !important;
+  }
+  html body.sp-es-movil #historial-cortes > div > *,
+  html body.sp-es-movil #historial-cortes > article > * {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-align: left !important;
+  }
+  html body.sp-es-movil #historial-cortes button {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    padding: 8px 10px !important;
+    font-size: 11.5px !important;
+    margin-top: 2px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Respetar ocultar historial cuando style="display:none" */
+  html body.sp-es-movil #historial-cortes[style*="display:none"],
+  html body.sp-es-movil #historial-cortes[style*="display: none"] {
+    display: none !important;
+  }
+
+  /* Quitar scroll horizontal y altura fija de .sp-caja-historial-list */
+  html body.sp-es-movil #tab-corte .sp-caja-historial-list,
+  html body.sp-es-movil #tab-corte #historial-cortes:not([style*="none"]) {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 4px 0 !important;
+  }
+
+  /* Cada corte cerrado como tarjeta limpia al 100% del ancho */
+  html body.sp-es-movil #tab-corte .sp-caja-historial-list > div,
+  html body.sp-es-movil #tab-corte #historial-cortes > div {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 10px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+    color: #1e293b !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Los 2 botones de reimpresión abajo en 1 fila limpia */
+  html body.sp-es-movil #tab-corte #historial-cortes > div > div {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+    margin-top: 8px !important;
+  }
+
+  html body.sp-es-movil #tab-corte #historial-cortes > div > div button {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 7px 6px !important;
+    font-size: 10.5px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil .sp-mob-top-actions {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+  html body.sp-es-movil .sp-mob-top-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    border-radius: 999px !important;
+    border: 1px solid #bfdbfe !important;
+    background: #ffffff !important;
+    color: #1e3a8a !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    cursor: pointer !important;
+  }
+  html body.sp-es-movil .sp-mob-top-pill.activa {
+    background: #312e81 !important;
+    border-color: #4338ca !important;
+    color: #ffffff !important;
+  }
+}
+@media (max-width: 768px) {
+  /* MODO OSCURO COMPLETO EN TODA LA APP MÓVIL (body.sp-es-movil.dark-mode) */
+  html body.sp-es-movil.dark-mode,
+  html body.sp-es-movil.dark-mode main,
+  html body.sp-es-movil.dark-mode #tab-ventas,
+  html body.sp-es-movil.dark-mode #tab-ventas.active,
+  html body.sp-es-movil.dark-mode #tab-clientes.active,
+  html body.sp-es-movil.dark-mode #tab-productos.active,
+  html body.sp-es-movil.dark-mode #tab-historial.active,
+  html body.sp-es-movil.dark-mode #tab-corte.active {
+    background: #0b1120 !important;
+    color: #f1f5f9 !important;
+  }
+
+  /* Cabecera superior en modo oscuro */
+  html body.sp-es-movil.dark-mode .sp-mob-topbar {
+    background: #111827 !important;
+    border-bottom: 1px solid #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-top-btn,
+  html body.sp-es-movil.dark-mode .sp-mob-top-pill {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-top-pill.activa {
+    background: #4338ca !important;
+    border-color: #6366f1 !important;
+    color: #ffffff !important;
+  }
+
+  /* Barra de búsqueda e inputs en modo oscuro */
+  html body.sp-es-movil.dark-mode .toolbar,
+  html body.sp-es-movil.dark-mode #tab-ventas.active > .toolbar {
+    background: #0f172a !important;
+    border-bottom: 1px solid #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode input,
+  html body.sp-es-movil.dark-mode select,
+  html body.sp-es-movil.dark-mode textarea,
+  html body.sp-es-movil.dark-mode #input-codigo {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+  html body.sp-es-movil.dark-mode input::placeholder {
+    color: #94a3b8 !important;
+  }
+
+  /* Barra de Cobrar y Barra inferior en modo oscuro */
+  html body.sp-es-movil.dark-mode .sp-mob-checkout-bar,
+  html body.sp-es-movil.dark-mode .sp-mob-bottom-nav {
+    background: #0f172a !important;
+    border-top: 1px solid #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-btn-rapido {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-nav-item {
+    color: #94a3b8 !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-nav-item.active {
+    color: #60a5fa !important;
+  }
+
+  /* Tarjetas en Clientes, Productos, Inventarios y Corte en modo oscuro */
+  html body.sp-es-movil.dark-mode #tab-clientes tbody tr,
+  html body.sp-es-movil.dark-mode #tab-productos tbody tr,
+  html body.sp-es-movil.dark-mode #tab-historial tbody tr,
+  html body.sp-es-movil.dark-mode #tab-corte .sp-caja-pro-header,
+  html body.sp-es-movil.dark-mode #tab-corte .sp-caja-card,
+  html body.sp-es-movil.dark-mode #tab-corte .sp-caja-historial-list > div,
+  html body.sp-es-movil.dark-mode #tab-corte #historial-cortes > div,
+  html body.sp-es-movil.dark-mode .sp-mob-inv-btn {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f1f5f9 !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-clientes tbody td,
+  html body.sp-es-movil.dark-mode #tab-productos tbody td,
+  html body.sp-es-movil.dark-mode #tab-historial tbody td,
+  html body.sp-es-movil.dark-mode #tab-corte h1,
+  html body.sp-es-movil.dark-mode #tab-corte h2,
+  html body.sp-es-movil.dark-mode #tab-corte strong {
+    color: #f1f5f9 !important;
+  }
+
+  /* Modales y menús desplegables en modo oscuro */
+  html body.sp-es-movil.dark-mode .modal-content,
+  html body.sp-es-movil.dark-mode .sp-mob-accesos-sheet,
+  html body.sp-es-movil.dark-mode .sp-ventas-sugerencias {
+    background: #111827 !important;
+    border-color: #334155 !important;
+    color: #f1f5f9 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Bajar Inventarios debajo de la cabecera fija (38px) para que los 5 botones se vean completos */
+  html body.sp-es-movil #tab-historial.active {
+    position: fixed !important;
+    inset: 38px 0 56px 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 8px 10px 24px 10px !important;
+    overflow-y: auto !important;
+  }
+
+  /* 2. Pintar de oscuro los contenedores blancos restantes en Modo Oscuro */
+  html body.sp-es-movil.dark-mode .table-container,
+  html body.sp-es-movil.dark-mode .sp-caja-empty-state,
+  html body.sp-es-movil.dark-mode .sp-caja-table-wrap,
+  html body.sp-es-movil.dark-mode #tab-ventas.active > .table-container,
+  html body.sp-es-movil.dark-mode #tab-clientes .table-container,
+  html body.sp-es-movil.dark-mode #tab-productos .table-container,
+  html body.sp-es-movil.dark-mode #sp-clientes-lista-movil,
+  html body.sp-es-movil.dark-mode #sp-productos-lista-movil,
+  html body.sp-es-movil.dark-mode .sp-mob-cliente-card,
+  html body.sp-es-movil.dark-mode .sp-mob-prod-card,
+  html body.sp-es-movil.dark-mode .sp-mob-lista-grupo {
+    background: #0f172a !important;
+    border-color: #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+
+  html body.sp-es-movil.dark-mode .sp-mob-cliente-card strong,
+  html body.sp-es-movil.dark-mode .sp-mob-prod-card strong,
+  html body.sp-es-movil.dark-mode .sp-caja-empty-state strong {
+    color: #f8fafc !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode .sp-mob-inv-grid,
+  html body.sp-es-movil.dark-mode #tab-clientes .sp-clientes-grupo,
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="grupo"],
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="card"],
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="item"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="search"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="buscador"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="lista"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="card"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="item"],
+  html body.sp-es-movil.dark-mode #tab-productos .toolbar,
+  html body.sp-es-movil.dark-mode #tab-productos > div {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="card"] strong,
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="item"] strong,
+  html body.sp-es-movil.dark-mode #tab-productos [class*="card"] strong,
+  html body.sp-es-movil.dark-mode #tab-productos [class*="item"] strong {
+    color: #f8fafc !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Bajar Productos y Clientes debajo de la cabecera fija (38px) para que no se corte el buscador superior */
+  html body.sp-es-movil #tab-productos.active,
+  html body.sp-es-movil #tab-clientes.active {
+    padding-top: 46px !important;
+  }
+
+  /* 2. Pintar de oscuro las tarjetas de Reporte de Inventario y Configuración de Avisos en dark-mode */
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor-body > div,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor-body > section {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario strong,
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario span,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock label,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock strong {
+    color: #f8fafc !important;
+  }
+
+  /* 3. Asegurar que los nombres y precios en Clientes y Productos se vean nítidos en dark-mode */
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="nombre"],
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="name"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="nombre"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="name"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="precio"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="price"] {
+    background: transparent !important;
+    color: #f8fafc !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Reporte de Inventario y Configuración de Avisos (incluyendo sus cajas internas) en dark-mode */
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor *,
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario *,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock * {
+    color: #f1f5f9 !important;
+  }
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor div:not([class*="badge"]):not([class*="dot"]),
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor section,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor article {
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor button[aria-selected="true"],
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .btn-primary,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .sp-promos-tab-activa {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+  }
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .btn-success {
+    background-color: #16a34a !important;
+    color: #ffffff !important;
+  }
+
+  /* 2. Nombre de producto en Vendidos (#vista-mas-vendidos) nítido en blanco */
+  html body.sp-es-movil.dark-mode #vista-mas-vendidos tbody tr > td:nth-child(2) {
+    color: #f8fafc !important;
+  }
+
+  /* 3. Barra superior blanca de Clientes y caja del buscador de Productos en dark-mode */
+  html body.sp-es-movil.dark-mode #tab-clientes > div:first-child,
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="header"],
+  html body.sp-es-movil.dark-mode #tab-productos > div:first-child,
+  html body.sp-es-movil.dark-mode #tab-productos [class*="header"],
+  html body.sp-es-movil.dark-mode #tab-productos button[class*="filtro"],
+  html body.sp-es-movil.dark-mode #tab-productos .sp-prod-filtros-btn {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+    color: #f8fafc !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Título "Clientes" visible en blanco arriba en dark-mode */
+  html body.sp-es-movil.dark-mode #tab-clientes h1,
+  html body.sp-es-movil.dark-mode #tab-clientes h2,
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="title"],
+  html body.sp-es-movil.dark-mode #tab-clientes [class*="titulo"],
+  html body.sp-es-movil.dark-mode #tab-clientes > div:first-child * {
+    color: #f8fafc !important;
+  }
+
+  /* 2. Buscador de Productos y botón filtro oscuros en dark-mode */
+  html body.sp-es-movil.dark-mode #tab-productos input,
+  html body.sp-es-movil.dark-mode #tab-productos input[type="text"],
+  html body.sp-es-movil.dark-mode #tab-productos input[type="search"],
+  html body.sp-es-movil.dark-mode #tab-productos > div:first-child button,
+  html body.sp-es-movil.dark-mode #tab-productos [class*="filter"],
+  html body.sp-es-movil.dark-mode #tab-productos [class*="filtro"] {
+    background: #1e293b !important;
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+
+  /* 3 y 5. Reporte de Inventario y Configuración de Avisos 100% oscuros sin bordes blancos */
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor-body,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor-body *,
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario,
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario *,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock * {
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor input,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock input {
+    background-color: #1e293b !important;
+    border: 1px solid #334155 !important;
+    color: #ffffff !important;
+  }
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .btn-primary,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor button[aria-selected="true"],
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .sp-promos-tab-activa {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+  }
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .btn-success {
+    background-color: #16a34a !important;
+    color: #ffffff !important;
+  }
+
+  /* 4. Badge ACTIVA en Promociones con fondo verde oscuro y letra blanca nítida */
+  html body.sp-es-movil.dark-mode #vista-promociones tbody tr td span {
+    background-color: #166534 !important;
+    color: #ffffff !important;
+    border: 1px solid #22c55e !important;
+  }
+}
+@media (max-width: 768px) {
+  /* 1. Barra superior de Clientes en Modo Oscuro */
+  html body.sp-es-movil.dark-mode .sp-mob-cli-header,
+  html body.sp-es-movil.dark-mode #tab-clientes .sp-mob-cli-header {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border-bottom: 1px solid #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-cli-header h2,
+  html body.sp-es-movil.dark-mode .sp-mob-cli-lupa {
+    color: #f8fafc !important;
+  }
+
+  /* 2. Buscador de Productos (cualquier input dentro de #tab-productos o .sp-mob-prod-*) */
+  html body.sp-es-movil.dark-mode #tab-productos .sp-mob-prod-search,
+  html body.sp-es-movil.dark-mode #tab-productos .sp-mob-prod-search-box,
+  html body.sp-es-movil.dark-mode #tab-productos .sp-mob-prod-filter-btn,
+  html body.sp-es-movil.dark-mode #tab-productos input#sp-mob-prod-input,
+  html body.sp-es-movil.dark-mode #tab-productos .sp-mob-prod-top input {
+    background: #1e293b !important;
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+
+  /* 3. Reporte de Inventario y Avisos (sus clases reales .reporte-inventario y .sp-avisos-*) */
+  html body.sp-es-movil.dark-mode .reporte-inventario,
+  html body.sp-es-movil.dark-mode .reporte-inventario > div,
+  html body.sp-es-movil.dark-mode .reporte-inventario-finanzas,
+  html body.sp-es-movil.dark-mode .reporte-inventario-finanzas > div,
+  html body.sp-es-movil.dark-mode .sp-avisos-card,
+  html body.sp-es-movil.dark-mode .sp-avisos-titulo-cerrar,
+  html body.sp-es-movil.dark-mode .sp-avisos-switch,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock > div,
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario > div {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Pintar de oscuro el contenedor padre blanco de Reporte y Avisos */
+  html body.sp-es-movil.dark-mode .sp-seccion-panel,
+  html body.sp-es-movil.dark-mode .sp-productos-panel,
+  html body.sp-es-movil.dark-mode [id^="panel-"] {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 14px !important;
+    padding: 12px !important;
+    color: #f1f5f9 !important;
+  }
+
+  /* Dar espaciado limpio a las filas de Reporte de Inventario */
+  html body.sp-es-movil .reporte-inventario-finanzas {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    margin-top: 8px !important;
+  }
+  html body.sp-es-movil .reporte-inventario-finanzas > div {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 8px 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid #1e293b !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Eliminar cualquier caja o borde blanco dentro de Inventarios (#tab-historial) en modo oscuro */
+  html body.sp-es-movil.dark-mode #tab-historial > div,
+  html body.sp-es-movil.dark-mode #tab-historial > section,
+  html body.sp-es-movil.dark-mode #tab-historial [class*="visor"],
+  html body.sp-es-movil.dark-mode #tab-historial [class*="card"],
+  html body.sp-es-movil.dark-mode #tab-historial [class*="panel"],
+  html body.sp-es-movil.dark-mode #tab-historial [class*="seccion"],
+  html body.sp-es-movil.dark-mode #tab-historial [class*="box"] {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+    box-shadow: none !important;
+  }
+
+  /* Separar bien Productos y Unidades debajo de Reporte de Inventario */
+  html body.sp-es-movil .reporte-inventario > div:last-child {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    margin-top: 8px !important;
+  }
+  html body.sp-es-movil .reporte-inventario > div:last-child > div {
+    display: flex !important;
+    justify-content: space-between !important;
+    padding: 8px 10px !important;
+    border-radius: 8px !important;
+    border: 1px solid #1e293b !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode #tab-historial div,
+  html body.sp-es-movil.dark-mode #tab-historial section {
+    background-color: #111827 !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial button {
+    background-color: #1e293b !important;
+    color: #f8fafc !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial button.btn-primary,
+  html body.sp-es-movil.dark-mode #tab-historial button[aria-selected="true"] {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock,
+  html body.sp-es-movil.dark-mode .reporte-inventario,
+  html body.sp-es-movil.dark-mode [id*="reporte-inventario"],
+  html body.sp-es-movil.dark-mode [id*="avisos-stock"],
+  html body.sp-es-movil.dark-mode [class*="inv-visor"],
+  html body.sp-es-movil.dark-mode [id*="inv-visor"] {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border: 1px solid #1e293b !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode .sp-mob-inv-visor,
+  html body.sp-es-movil.dark-mode .sp-mob-inv-visor-body,
+  html body.sp-es-movil.dark-mode .sp-seccion-productos,
+  html body.sp-es-movil.dark-mode #sp-mob-inv-visor .sp-seccion-productos,
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario.sp-seccion-productos,
+  html body.sp-es-movil.dark-mode #panel-avisos-stock.sp-seccion-productos {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border: 1px solid #1e293b !important;
+    outline: none !important;
+    box-shadow: none !important;
+    color: #f1f5f9 !important;
+  }
+
+  html body.sp-es-movil.dark-mode .sp-seccion-productos * {
+    color: #f1f5f9 !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode #panel-reporte-inventario:not([hidden]),
+  html body.sp-es-movil.dark-mode #tab-historial #sp-mob-inv-visor #panel-reporte-inventario:not([hidden]),
+  html body.sp-es-movil.dark-mode #tab-historial #sp-mob-inv-visor .sp-avisos-config-panel,
+  html body.sp-es-movil.dark-mode .sp-mob-inv-visor-body .sp-avisos-config-panel,
+  html body.sp-es-movil.dark-mode #panel-avisos:not([hidden]) {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border: 1px solid #1e293b !important;
+    box-shadow: none !important;
+    color: #f1f5f9 !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode #tab-historial #sp-mob-inv-visor .reporte-inventario,
+  html body.sp-es-movil.dark-mode #tab-historial #sp-mob-inv-visor .sp-avisos-config-panel {
+    background: #111827 !important;
+    background-color: #111827 !important;
+    border: 1px solid #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Quitar la franja vacía superior de cada tarjeta en Promociones y Precios Mayoristas */
+  html body.sp-es-movil #vista-promociones tbody tr td:first-child:empty,
+  html body.sp-es-movil #vista-promociones tbody tr > td:nth-child(1) {
+    display: none !important;
+  }
+  html body.sp-es-movil #vista-promociones tbody tr {
+    padding-top: 8px !important;
+    gap: 6px !important;
+  }
+  html body.sp-es-movil #vista-promociones tbody tr > td:nth-child(2) {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr > td:nth-child(1) {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr {
+    padding-top: 8px !important;
+    gap: 5px 8px !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Eliminar cualquier pseudo-elemento o borde extra dentro de las filas-tarjeta de Inventarios */
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr::before,
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr::after,
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr td::before,
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr td::after {
+    content: none !important;
+    display: none !important;
+  }
+
+  html body.sp-es-movil #tab-historial .sp-mob-inv-visor-body tbody tr td {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
+  /* Mantener solo el badge verde ACTIVA con su fondo */
+  html body.sp-es-movil.dark-mode #vista-promociones tbody tr td span.sp-estado-activa {
+    background-color: #166534 !important;
+    color: #ffffff !important;
+    border: 1px solid #22c55e !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Buscador superior de Productos y botón filtro en Modo Oscuro */
+  html body.sp-es-movil.dark-mode .sp-mob-prod-search-bar,
+  html body.sp-es-movil.dark-mode #tab-productos > .sp-mob-prod-search-bar {
+    background: #0f172a !important;
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-prod-search-bar input,
+  html body.sp-es-movil.dark-mode .sp-mob-prod-search-bar button,
+  html body.sp-es-movil.dark-mode .sp-mob-prod-search-bar > div {
+    background: #1e293b !important;
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+  html body.sp-es-movil.dark-mode .sp-mob-prod-search-bar input::placeholder {
+    color: #94a3b8 !important;
+  }
+
+  /* Avatar "AC" y badge de stock "4999 pz" en tono oscuro elegante */
+  html body.sp-es-movil.dark-mode .sp-mob-prod-avatar,
+  html body.sp-es-movil.dark-mode .sp-mob-prod-stock {
+    background: #1e293b !important;
+    background-color: #1e293b !important;
+    color: #cbd5e1 !important;
+    border: 1px solid #334155 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Buscador nativo de Productos (#tab-productos) y botón de filtro en Modo Oscuro */
+  html body.sp-es-movil.dark-mode #tab-productos .sp-productos-filtros,
+  html body.sp-es-movil.dark-mode #tab-productos .toolbar,
+  html body.sp-es-movil.dark-mode #tab-productos #buscar-producto,
+  html body.sp-es-movil.dark-mode #tab-productos input[type="text"],
+  html body.sp-es-movil.dark-mode #tab-productos input[type="search"],
+  html body.sp-es-movil.dark-mode #tab-productos .sp-productos-filtros input,
+  html body.sp-es-movil.dark-mode #tab-productos .sp-productos-filtros button,
+  html body.sp-es-movil.dark-mode #tab-productos .toolbar input,
+  html body.sp-es-movil.dark-mode #tab-productos .toolbar button {
+    background: #1e293b !important;
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-productos input::placeholder {
+    color: #94a3b8 !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil.dark-mode #tab-productos .filtros-inventario,
+  html body.sp-es-movil.dark-mode #tab-productos .filtros-inventario > div {
+    background: #0f172a !important;
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+  }
+
+  html body.sp-es-movil.dark-mode #tab-productos #buscar-productos-inventario,
+  html body.sp-es-movil.dark-mode #tab-productos #filtro-depto-productos,
+  html body.sp-es-movil.dark-mode #tab-productos .filtros-inventario button,
+  html body.sp-es-movil.dark-mode #tab-productos .filtros-inventario select {
+    background: #1e293b !important;
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+
+  html body.sp-es-movil.dark-mode #tab-productos #buscar-productos-inventario::placeholder {
+    color: #94a3b8 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Mostrar todo el Historial debajo de los 5 botones cuando el visor de Inventarios no está abierto */
+  html body.sp-es-movil #tab-historial > *:not(.sp-mob-inv-grid):not(.sp-mob-inv-visor) {
+    display: block !important;
+  }
+  html body.sp-es-movil #tab-historial:has(#sp-mob-inv-visor[style*="flex"]) > *:not(.sp-mob-inv-visor) {
+    display: none !important;
+  }
+
+  /* Barra de filtros compacta del Historial */
+  html body.sp-es-movil #tab-historial > .toolbar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 8px !important;
+    margin: 8px 0 !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+  }
+  html body.sp-es-movil #tab-historial > .toolbar strong {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-historial #filtro-periodo-ventas {
+    flex: 0 0 auto !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+  }
+  html body.sp-es-movil #tab-historial #filtro-fecha-ventas,
+  html body.sp-es-movil #tab-historial #filtro-mes-ventas {
+    flex: 1 1 115px !important;
+    min-width: 0 !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+  }
+  html body.sp-es-movil #tab-historial #buscarTicketF2 {
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    height: 34px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+  }
+  html body.sp-es-movil #tab-historial #f2-filtros-promociones {
+    width: 100% !important;
+    gap: 6px !important;
+  }
+  html body.sp-es-movil #tab-historial #f2-filtros-promociones button {
+    flex: 1 1 0 !important;
+    height: 30px !important;
+    font-size: 11px !important;
+    padding: 0 8px !important;
+  }
+
+  /* Convertir la tabla del Historial en tarjetas limpias de 2 líneas */
+  html body.sp-es-movil #tab-historial .table-container {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  html body.sp-es-movil #tab-historial .table-container table,
+  html body.sp-es-movil #tab-historial .table-container tbody {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  html body.sp-es-movil #tab-historial .table-container thead {
+    display: none !important;
+  }
+  html body.sp-es-movil #tab-historial .table-container tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px 8px !important;
+    padding: 9px 11px !important;
+    margin-bottom: 7px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #2563eb !important;
+    border-radius: 10px !important;
+  }
+  html body.sp-es-movil #tab-historial .table-container tbody tr td {
+    display: inline-block !important;
+    width: auto !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    font-size: 11.5px !important;
+  }
+  html body.sp-es-movil #tab-historial .table-container tbody tr td:nth-child(1) {
+    font-weight: 800 !important;
+    font-size: 12.5px !important;
+    color: #1d4ed8 !important;
+  }
+
+  /* Modo Oscuro para todo el Historial en Inventarios */
+  html body.sp-es-movil.dark-mode #tab-historial > .toolbar {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial .table-container tbody tr {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+    border-left-color: #3b82f6 !important;
+    color: #f1f5f9 !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial .table-container tbody tr td:nth-child(1) {
+    color: #60a5fa !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial .table-container tbody tr td {
+    color: #e2e8f0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Ocultar la barra de filtros superior y banners extra dentro de #tab-historial */
+  html body.sp-es-movil #tab-historial > .toolbar,
+  html body.sp-es-movil #tab-historial > [class*="resumen-total"],
+  html body.sp-es-movil #tab-historial > [class*="kpi"],
+  html body.sp-es-movil #tab-historial > [class*="cards"] {
+    display: none !important;
+  }
+
+  /* Mantener visible el texto "Día YYYY-MM-DD · X venta(s) encontrada(s)" compacto */
+  html body.sp-es-movil #tab-historial #resumen-periodo-ventas,
+  html body.sp-es-movil #tab-historial [id*="resumen-ventas"],
+  html body.sp-es-movil #tab-historial .sp-historial-subtitulo {
+    display: block !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    margin: 8px 2px 6px 2px !important;
+    opacity: 0.85 !important;
+  }
+
+  /* Tarjetas compactas para cada ticket (#V3-45, Hora, Forma Pago, Cajero, Total, Estado) */
+  html body.sp-es-movil #tab-historial #tabla-historial-ventas tbody tr,
+  html body.sp-es-movil #tab-historial .table-container:first-of-type tbody tr {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px 8px !important;
+    padding: 8px 10px !important;
+    margin-bottom: 6px !important;
+    border-radius: 10px !important;
+  }
+  html body.sp-es-movil #tab-historial #tabla-historial-ventas tbody tr td:nth-child(5) {
+    font-weight: 800 !important;
+    font-size: 12.5px !important;
+  }
+  html body.sp-es-movil #tab-historial #tabla-historial-ventas tbody tr td:nth-child(6) {
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    padding: 2px 7px !important;
+    border-radius: 999px !important;
+    background: #dcfce7 !important;
+    color: #166534 !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial #tabla-historial-ventas tbody tr td:nth-child(6) {
+    background: #166534 !important;
+    color: #ffffff !important;
+  }
+
+  /* Panel inferior de detalle del ticket seleccionado (Cant., Producto, Importe, Devolver + botones) */
+  html body.sp-es-movil #tab-historial #detalle-ticket-historial,
+  html body.sp-es-movil #tab-historial .detalle-venta,
+  html body.sp-es-movil #tab-historial > div:last-child {
+    margin-top: 8px !important;
+    padding: 10px !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+  }
+  html body.sp-es-movil.dark-mode #tab-historial #detalle-ticket-historial,
+  html body.sp-es-movil.dark-mode #tab-historial .detalle-venta,
+  html body.sp-es-movil.dark-mode #tab-historial > div:last-child {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+    color: #f1f5f9 !important;
+  }
+  html body.sp-es-movil #tab-historial #detalle-ticket-historial button,
+  html body.sp-es-movil #tab-historial .detalle-venta button {
+    width: 100% !important;
+    margin-top: 6px !important;
+    padding: 8px 10px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+  }
+}
+@media (max-width: 768px) {
+  html body.sp-es-movil #tab-historial.active > .toolbar,
+  html body.sp-es-movil #tab-historial .toolbar:has(#filtro-periodo-ventas),
+  html body.sp-es-movil #tab-historial > div:has(#filtro-periodo-ventas) {
+    display: none !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Quitar flotado de los botones del detalle de ticket para que queden abajo sin tapar la lista y más chicos */
+  html body.sp-es-movil #tab-historial [class*="detalle"] > div:has(button),
+  html body.sp-es-movil #tab-historial #detalle-ticket-historial > div:last-child,
+  html body.sp-es-movil #tab-historial .detalle-venta > div:last-child,
+  html body.sp-es-movil #tab-historial div:has(> button[onclick*="Reimprimir"]),
+  html body.sp-es-movil #tab-historial div:has(> button[onclick*="Devolver"]) {
+    position: static !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 6px !important;
+    margin-top: 8px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    z-index: 1 !important;
+  }
+
+  html body.sp-es-movil #tab-historial button[onclick*="Reimprimir"],
+  html body.sp-es-movil #tab-historial button[onclick*="Devolver"] {
+    position: static !important;
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 4px 8px !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    border-radius: 7px !important;
+    margin: 0 !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Hacer que la tabla de detalle del ticket crezca completa sin recortar productos debajo de los botones */
+  html body.sp-es-movil #tab-historial .table-container {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* Contenedor de los botones #btn-reimprimir-sel y #btn-devolver-sel abajo de toda la lista */
+  html body.sp-es-movil #tab-historial div:has(> #btn-reimprimir-sel) {
+    position: static !important;
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    margin-top: 10px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid #1e293b !important;
+    background: transparent !important;
+    z-index: 1 !important;
+  }
+
+  /* Achicar #btn-reimprimir-sel y #btn-devolver-sel para que sean compactos y prolijos */
+  html body.sp-es-movil #tab-historial #btn-reimprimir-sel,
+  html body.sp-es-movil #tab-historial #btn-devolver-sel {
+    position: static !important;
+    flex: 1 1 0 !important;
+    width: auto !important;
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+    font-weight: 700 !important;
+    border-radius: 6px !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Alinear todos los botones "Devolver" a la derecha en columna perfecta dentro del detalle de ticket */
+  html body.sp-es-movil #tab-historial .table-container:not(:first-of-type) tbody tr,
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tbody tr,
+  html body.sp-es-movil #tab-historial #tbody-detalle-ticket tr {
+    display: grid !important;
+    grid-template-columns: 42px 1fr auto 74px !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 8px 10px !important;
+  }
+
+  html body.sp-es-movil #tab-historial .table-container:not(:first-of-type) tbody tr td:nth-child(1) {
+    text-align: left !important;
+    white-space: nowrap !important;
+  }
+
+  html body.sp-es-movil #tab-historial .table-container:not(:first-of-type) tbody tr td:nth-child(2) {
+    min-width: 0 !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
+    text-align: left !important;
+  }
+
+  html body.sp-es-movil #tab-historial .table-container:not(:first-of-type) tbody tr td:nth-child(3) {
+    text-align: right !important;
+    white-space: nowrap !important;
+    font-weight: 700 !important;
+  }
+
+  html body.sp-es-movil #tab-historial .table-container:not(:first-of-type) tbody tr td:nth-child(4) {
+    display: flex !important;
+    justify-content: flex-end !important;
+    width: 74px !important;
+  }
+
+  html body.sp-es-movil #tab-historial .table-container:not(:first-of-type) tbody tr td:nth-child(4) button {
+    width: 100% !important;
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    text-align: center !important;
+  }
+}
+@media (max-width: 768px) {
+  /* Limpiar contenedor .split-right en claro y oscuro */
+  html body.sp-es-movil #tab-historial .split-right .table-container {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+
+  /* Grid de 4 columnas fijas para #tabla-detalle-ticket tr: todos los botones Devolver alineados en columna */
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tr {
+    display: grid !important;
+    grid-template-columns: 38px 1fr auto 74px !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 8px 10px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tr td:nth-child(1) {
+    text-align: left !important;
+    white-space: nowrap !important;
+  }
+
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tr td:nth-child(2) {
+    min-width: 0 !important;
+    white-space: normal !important;
+    line-height: 1.25 !important;
+    text-align: left !important;
+  }
+
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tr td:nth-child(3) {
+    text-align: right !important;
+    white-space: nowrap !important;
+    font-weight: 700 !important;
+  }
+
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tr td:nth-child(4) {
+    display: flex !important;
+    justify-content: flex-end !important;
+    width: 74px !important;
+  }
+
+  html body.sp-es-movil #tab-historial #tabla-detalle-ticket tr td:nth-child(4) button {
+    width: 100% !important;
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    text-align: center !important;
+  }
+}
