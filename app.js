@@ -3366,26 +3366,73 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       permisos.permitirCreditoFiado = true;
       return permisos;
     };
-    function spEsCuentaAdministrador(u) { return !!u && (u.esAdminPrincipal === true || /^administrador\d*$/i.test(String(u.usuario || '').trim()) || String(u.usuario).toLowerCase() === 'administrador'); }
+    // Normaliza identificadores para que el permiso no dependa de mayúsculas,
+    // espacios accidentales ni diferencias Unicode en el nombre del cajero.
+    function spNormalizarUsuarioPermisos(valor) {
+      return String(valor == null ? '' : valor).trim()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLocaleLowerCase('es-AR');
+    }
+    function spListaUsuariosSegura() {
+      const lista = spGet(SP_KEYS.USUARIOS);
+      return Array.isArray(lista) ? lista.filter(u => u && typeof u === 'object') : [];
+    }
+    function spBuscarUsuarioPermisos(nombre) {
+      const buscado = spNormalizarUsuarioPermisos(nombre);
+      if (!buscado) return null;
+      return spListaUsuariosSegura().find(u =>
+        spNormalizarUsuarioPermisos(u.usuario) === buscado
+      ) || null;
+    }
+    function spEsCuentaAdministrador(u) {
+      if (!u || typeof u !== 'object') return false;
+      const usuario = String(u.usuario || '').trim();
+      return u.esAdminPrincipal === true ||
+        /^administrador\d*$/i.test(usuario) ||
+        spNormalizarUsuarioPermisos(usuario) === 'administrador';
+    }
     function spEsAdministrador() {
       if (!spCajeroActual) return false;
-      const actual = spGet(SP_KEYS.USUARIOS).find(x => String(x.usuario).toLowerCase() === String(spCajeroActual).toLowerCase());
-      return spEsCuentaAdministrador(actual);
+      return spEsCuentaAdministrador(spBuscarUsuarioPermisos(spCajeroActual));
     }
     function spPermisosUsuario(u) {
-      if (spEsCuentaAdministrador(u)) { const p = Object.fromEntries(Object.keys(SP_PERMISOS).map(k => [k,true])); p.ocultarEsperadoCaja = false; p.ocultarTicketCorte = false; return p; }
-      if (!u) return spPermisosBasicos();
-      const permisos = Object.assign(spPermisosBasicos(), u.permisos || {});
+      if (spEsCuentaAdministrador(u)) {
+        const p = Object.fromEntries(Object.keys(SP_PERMISOS).map(k => [k, true]));
+        // Estas opciones son restricciones de privacidad, no permisos de acceso.
+        p.ocultarEsperadoCaja = false;
+        p.ocultarTicketCorte = false;
+        return p;
+      }
+      const permisos = spPermisosBasicos();
+      if (u && u.permisos && typeof u.permisos === 'object') {
+        Object.keys(SP_PERMISOS).forEach(k => {
+          const valor = u.permisos[k];
+          permisos[k] = valor === true || valor === 1 ||
+            (typeof valor === 'string' && ['true', '1', 'si', 'sí'].includes(valor.trim().toLowerCase()));
+        });
+      }
       // Todo cajero puede acceder a su propia caja y realizar su corte.
-      // Este permiso no habilita funciones administrativas ni modifica otras cajas.
+      // Esto no habilita funciones administrativas ni modifica otras cajas.
       permisos.caja = true;
       return permisos;
     }
     function spTienePermiso(permiso, avisar=true) {
-      if (!spCajeroActual) return false;
-      const u = spGet(SP_KEYS.USUARIOS).find(x => x.usuario.toLowerCase() === spCajeroActual.toLowerCase());
-      const permitido = !!spPermisosUsuario(u)[permiso];
-      if (!permitido && avisar) alert('No tienes permiso para realizar esta acción. Solicita autorización al administrador.');
+      const cajero = spNormalizarUsuarioPermisos(spCajeroActual);
+      if (!cajero) return false;
+      const usuario = spBuscarUsuarioPermisos(spCajeroActual);
+      const clavePermiso = String(permiso || '').trim();
+      const permisos = spPermisosUsuario(usuario);
+      const permitido = Object.prototype.hasOwnProperty.call(SP_PERMISOS, clavePermiso) &&
+        permisos[clavePermiso] === true;
+      if (!permitido && avisar) {
+        console.warn('[Sistemas Pala] Permiso denegado:', {
+          cajero: String(spCajeroActual),
+          usuarioEncontrado: !!usuario,
+          permisoSolicitado: clavePermiso,
+          valorGuardado: usuario && usuario.permisos ? usuario.permisos[clavePermiso] : undefined
+        });
+        alert('No tienes permiso para realizar esta acción. Solicita autorización al administrador.');
+      }
       return permitido;
     }
     function spPuedeVentaNocturna() {
@@ -3423,7 +3470,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         ];
         spSet(SP_KEYS.USUARIOS, usuarios);
       }
-      sel.innerHTML = '<option value="">Seleccionar usuario...</option>' + usuarios.map(u => `<option value="${String(u.usuario).replace(/&/g,'&').replace(/"/g,'&quot;')}">${u.usuario}</option>`).join('');
+      usuarios = usuarios.filter(u => u && typeof u === 'object' && String(u.usuario || '').trim());
+      sel.innerHTML = '<option value="">Seleccionar usuario...</option>' + usuarios.map(u => `<option value="${String(u.usuario).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}">${String(u.usuario)}</option>`).join('');
       if (usuarios.some(u => u.usuario === actual)) sel.value = actual;
     }
     function spAbrirUsuarios() {
@@ -3484,7 +3532,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
     function spCargarPermisosUsuario() {
       const nombre = document.getElementById('admin-usuario-lista').value;
-      const u = spGet(SP_KEYS.USUARIOS).find(x => x.usuario === nombre);
+      const u = spBuscarUsuarioPermisos(nombre);
       const esAdmin = spEsCuentaAdministrador(u);
       document.getElementById('titulo-editor-usuario').innerText = u ? 'MODIFICAR CAJERO' : 'NUEVO CAJERO';
       document.getElementById('nuevo-usuario').value = u ? u.usuario : '';
@@ -3599,7 +3647,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       // El permiso de hacer el corte propio queda siempre activo para los cajeros.
       permisos.caja = true;
       if (seleccionado) {
-        const idx = usuarios.findIndex(u => u.usuario === seleccionado);
+        const idx = usuarios.findIndex(u => spNormalizarUsuarioPermisos(u && u.usuario) === spNormalizarUsuarioPermisos(seleccionado));
         if (idx < 0) return;
         if (spEsCuentaAdministrador(usuarios[idx])) {
           if (usuarios.some((u,i) => i !== idx && String(u.usuario).toLowerCase() === usuario.toLowerCase())) { alert('Ese nombre de usuario ya existe.'); return; }
@@ -3608,7 +3656,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           usuarios[idx].permisos = Object.fromEntries(Object.keys(SP_PERMISOS).map(k => [k,true]));
           if (String(spCajeroActual).toLowerCase() === String(seleccionado).toLowerCase()) spCajeroActual = usuario;
         } else {
-          if (usuarios.some((u,i) => i !== idx && u.usuario.toLowerCase() === usuario.toLowerCase())) { alert('Ese nombre de usuario ya existe.'); return; }
+          if (usuarios.some((u,i) => i !== idx && spNormalizarUsuarioPermisos(u && u.usuario) === spNormalizarUsuarioPermisos(usuario))) { alert('Ese nombre de usuario ya existe.'); return; }
           usuarios[idx].usuario = usuario;
           usuarios[idx].nombreCompleto = nombreCompleto;
           if (clave) usuarios[idx].clave = clave;
@@ -3617,7 +3665,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         }
       } else {
         if (!clave) { alert('Ingresa una contraseña para el nuevo usuario.'); return; }
-        if (usuarios.some(u => u.usuario.toLowerCase() === usuario.toLowerCase())) { alert('Ese usuario ya existe.'); return; }
+        if (usuarios.some(u => spNormalizarUsuarioPermisos(u && u.usuario) === spNormalizarUsuarioPermisos(usuario))) { alert('Ese usuario ya existe.'); return; }
         // Los planes comerciales limitan comprobantes y productos, no la
         // cantidad de cajeros creados dentro de una misma instalación local.
         usuarios.push({ usuario, clave, nombreCompleto, permisos });
