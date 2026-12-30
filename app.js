@@ -1,3 +1,63 @@
+﻿// [AUTO-FIX] Recuperacion automatica de foco tras alert/confirm/impresion en Electron Windows
+(function spParcheFocoTecladoGlobal() {
+  if (window.__spParcheFocoInstalado) return;
+  window.__spParcheFocoInstalado = true;
+
+  function spDevolverFocoSeguro(elementoPrevio) {
+    try {
+      if (window.spElectron && typeof window.spElectron.restaurarFoco === 'function') {
+        window.spElectron.restaurarFoco();
+      }
+      window.focus();
+    } catch (_) {}
+
+    const reenfocar = () => {
+      try {
+        if (elementoPrevio && document.contains(elementoPrevio) && !elementoPrevio.disabled && elementoPrevio.offsetParent !== null) {
+          elementoPrevio.focus();
+          return;
+        }
+        const activo = document.activeElement;
+        if (!activo || activo === document.body || activo === document.documentElement) {
+          const buscadorVenta = document.querySelector('#venta-buscar-input, #buscador-productos-venta, input[data-foco-principal="1"]');
+          if (buscadorVenta && !buscadorVenta.disabled && buscadorVenta.offsetParent !== null) {
+            buscadorVenta.focus();
+          }
+        }
+      } catch (_) {}
+    };
+
+    setTimeout(reenfocar, 40);
+    setTimeout(reenfocar, 150);
+    setTimeout(reenfocar, 320);
+  }
+
+  const _origAlert = window.alert ? window.alert.bind(window) : null;
+  if (_origAlert) {
+    window.alert = function(msg) {
+      const prev = document.activeElement;
+      try {
+        return _origAlert(msg);
+      } finally {
+        spDevolverFocoSeguro(prev);
+      }
+    };
+  }
+
+  const _origConfirm = window.confirm ? window.confirm.bind(window) : null;
+  if (_origConfirm) {
+    window.confirm = function(msg) {
+      const prev = document.activeElement;
+      try {
+        return _origConfirm(msg);
+      } finally {
+        spDevolverFocoSeguro(prev);
+      }
+    };
+  }
+
+  window.addEventListener('afterprint', () => spDevolverFocoSeguro(document.activeElement));
+})();
 window.spFijarEscalaTicket = window.spFijarEscalaTicket || function () {};
 window.spActualizarVisorBalanza = window.spActualizarVisorBalanza || function () {
   let badge = document.getElementById('sp-visor-balanza-vivo');
@@ -43,7 +103,11 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       CLIENTES: 'sp_clientes',
       USUARIOS: 'sp_usuarios',
       CAJA: 'sp_caja',
-      TICKET_CONFIG: 'sp_ticket_config'
+      TICKET_CONFIG: 'sp_ticket_config',
+      PERDIDAS: 'sp_perdidas_mercaderia_v1',
+      ABONOS_CONSUMO: 'sp_abonos_consumo_usuarios_v1',
+      CONSUMOS_PROPIOS: 'sp_consumos_propios_v1',
+      CONSUMO_CUENTAS: 'sp_consumo_cuentas_v1'
     };
 
     let spCajeroActual = null;
@@ -264,7 +328,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         acciones.append(cancelar, aceptar);
         modal.appendChild(acciones);
         overlay.appendChild(modal);
-        document.body.appendChild(overlay);
+        overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
         document.addEventListener('keydown', teclado, true);
         requestAnimationFrame(() => campo ? campo.focus() : aceptar.focus());
         if (campo) campo.select();
@@ -284,7 +349,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         .sp-negocio-modal-input:focus{border-color:#60a5fa!important;box-shadow:0 0 0 3px rgba(59,130,246,.2)}
         .sp-negocio-modal-acciones{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:21px}
         .sp-negocio-modal-acciones button{min-height:40px;padding:9px 15px;border-radius:8px;font-size:13px;font-weight:800;cursor:pointer}
-        .sp-negocio-modal-cancelar{background:#334155;color:#e2e8f0;border:1px solid #64748b}
+        .sp-negocio-modal-cancelar{background:#334155;color:' + (esOscuro ? '#e2e8f0' : '#0f172a') + ';border:1px solid #64748b}
         .sp-negocio-modal-guardar{background:#2563eb;color:#fff;border:1px solid #3b82f6}
         .sp-negocio-modal-acciones button:hover{filter:brightness(1.12)}
         @media(max-width:480px){.sp-negocio-modal{padding:20px}.sp-negocio-modal-acciones{display:grid;grid-template-columns:1fr 1fr}.sp-negocio-modal-acciones button{padding:9px 8px}}
@@ -382,6 +447,69 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       try { return (await spHashSHA256(String(clave))) === SP_CLAVE_CREADOR_HASH; }
       catch (e) { console.warn('No se pudo validar la clave reservada.', e); return false; }
     }
+    const SP_MARCA_AGUA_OCULTA_KEY = 'sp_marca_agua_ventas_oculta_v1';
+
+    function spAplicarEstadoMarcaAguaVentas() {
+      const el = document.getElementById('sp-marca-agua-ventas');
+      if (!el) return;
+      const plan = typeof spObtenerPlan === 'function' ? spObtenerPlan() : 'Standard';
+      const esPagoOLiberado = (plan === 'Pro' || plan === 'Full' || plan === 'Liberado' || (typeof spEstaLiberado === 'function' && spEstaLiberado()));
+      const oculta = esPagoOLiberado && localStorage.getItem(SP_MARCA_AGUA_OCULTA_KEY) === '1';
+      el.style.setProperty('display', oculta ? 'none' : 'flex', 'important');
+    }
+
+    function spPreguntarMostrarMarcaAgua(planActivado) {
+      const viejo = document.getElementById('sp-modal-marca-agua-aviso');
+      if (viejo) viejo.remove();
+
+      const overlay = document.createElement('div');
+      overlay.id = 'sp-modal-marca-agua-aviso';
+      overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;background:rgba(2,6,23,0.72);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;z-index:2147483647;padding:16px;';
+
+      const esDark = document.body.classList.contains('dark-mode');
+      const cardBg = esDark ? '#0f172a' : '#ffffff';
+      const cardBorder = esDark ? 'rgba(148,163,184,0.22)' : '#e2e8f0';
+      const titleColor = esDark ? '#f8fafc' : '#0f172a';
+      const textColor = esDark ? '#cbd5e1' : '#475569';
+
+      overlay.innerHTML = `
+        <div style="background:${cardBg};border:1px solid ${cardBorder};border-radius:16px;max-width:410px;width:100%;padding:24px;box-shadow:0 20px 45px rgba(0,0,0,0.35);text-align:center;font-family:inherit;">
+          <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:14px;background:rgba(16,185,129,0.14);display:flex;align-items:center;justify-content:center;">
+            <img src="./sp-marca-agua.png" alt="SP" style="width:34px;height:auto;" />
+          </div>
+          <h3 style="margin:0 0 8px;font-size:18px;font-weight:800;color:${titleColor};">¡Plan ${planActivado} activado!</h3>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:${textColor};">
+            ¿Deseás conservar la marca de agua de <strong>Sistemas Pala</strong> en la pantalla de Ventas?
+          </p>
+          <div style="display:flex;gap:10px;justify-content:center;">
+            <button id="sp-btn-ma-no" type="button" style="flex:1;padding:10px 14px;border-radius:10px;border:1px solid ${cardBorder};background:${esDark ? '#1e293b' : '#f1f5f9'};color:${titleColor};font-weight:700;font-size:13.5px;cursor:pointer;">
+              No, quitarla
+            </button>
+            <button id="sp-btn-ma-si" type="button" style="flex:1;padding:10px 14px;border-radius:10px;border:none;background:#10b981;color:#ffffff;font-weight:700;font-size:13.5px;cursor:pointer;box-shadow:0 4px 14px rgba(16,185,129,0.35);">
+              Sí, mantener
+            </button>
+          </div>
+        </div>
+      `;
+
+      overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
+
+      document.getElementById('sp-btn-ma-no').onclick = function () {
+        localStorage.setItem(SP_MARCA_AGUA_OCULTA_KEY, '1');
+        spAplicarEstadoMarcaAguaVentas();
+        overlay.remove();
+      };
+
+      document.getElementById('sp-btn-ma-si').onclick = function () {
+        localStorage.removeItem(SP_MARCA_AGUA_OCULTA_KEY);
+        spAplicarEstadoMarcaAguaVentas();
+        overlay.remove();
+      };
+    }
+
+    document.addEventListener('DOMContentLoaded', spAplicarEstadoMarcaAguaVentas);
+    setTimeout(spAplicarEstadoMarcaAguaVentas, 400);
     function spMarcarLicenciaPermanente() {
       localStorage.setItem(SP_LICENCIA_PERMANENTE_KEY, '1');
       localStorage.setItem(SP_PLAN_KEY, 'Liberado');
@@ -445,7 +573,9 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         const codigoMin = codigo.replace(/\s+/g, '').toLowerCase();
         if (codigoMin === 'sonysonystandar') {
           localStorage.removeItem(SP_LICENCIA_PERMANENTE_KEY);
+          localStorage.removeItem(SP_MARCA_AGUA_OCULTA_KEY);
           localStorage.setItem(SP_PLAN_KEY, 'Standard');
+          spAplicarEstadoMarcaAguaVentas();
           spActualizarEtiquetaPlan();
           if (typeof spVerificarLicenciaSistema === 'function') spVerificarLicenciaSistema();
           mensaje.style.color = '#15803d';
@@ -465,7 +595,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             indLic.style.display = 'inline-flex';
           }
           mensaje.style.color = '#15803d';
-          mensaje.textContent = '¡Sistema liberado de por vida en este equipo!';
+          mensaje.textContent = '¡Sistema liberado de por vida en este equipo!'; spPreguntarMostrarMarcaAgua('Liberado');
           campo.value = '';
           delete campo.dataset.procesando;
           setTimeout(() => spAlternarPanelCodigo(false), 1500);
@@ -475,7 +605,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (codigoHash === SP_CODIGO_MAESTRO_HASH) {
           spMarcarLicenciaPermanente();
           mensaje.style.color = '#15803d';
-          mensaje.textContent = '¡Licencia liberada permanentemente!';
+          mensaje.textContent = '¡Licencia liberada permanentemente!'; spPreguntarMostrarMarcaAgua('Liberado');
           campo.value = '';
           delete campo.dataset.procesando;
           setTimeout(() => spAlternarPanelCodigo(false), 1500);
@@ -493,6 +623,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             ? planActual : planSolicitado;
           localStorage.setItem(SP_PLAN_KEY, planFinal);
           spActualizarEtiquetaPlan();
+          if (planFinal === 'Pro' || planFinal === 'Full' || planFinal === 'Liberado') spPreguntarMostrarMarcaAgua(planFinal);
           mensaje.style.color = '#15803d';
           mensaje.textContent = planFinal === planSolicitado
             ? '¡Plan ' + planSolicitado + ' activado correctamente!'
@@ -1635,13 +1766,33 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     // identificadores de vinculación y preferencias propias de cada PC.
     const SP_DATOS_NEGOCIO_EXTRA_KEYS = ['sp_promociones_v1', 'sp_departamentos_personalizados'];
     const SP_DATOS_NEGOCIO_OBJETO_KEYS = ['sp_ticket_config'];
-    const SP_DATOS_NEGOCIO_KEYS = [SP_KEYS.PRODUCTOS, SP_KEYS.VENTAS, SP_KEYS.MOVIMIENTOS, SP_KEYS.CLIENTES, SP_KEYS.CAJA, ...SP_DATOS_NEGOCIO_EXTRA_KEYS, ...SP_DATOS_NEGOCIO_OBJETO_KEYS];
+    const SP_DATOS_NEGOCIO_KEYS = [SP_KEYS.PRODUCTOS, SP_KEYS.VENTAS, SP_KEYS.MOVIMIENTOS, SP_KEYS.CLIENTES, SP_KEYS.USUARIOS, SP_KEYS.CAJA, ...SP_DATOS_NEGOCIO_EXTRA_KEYS, ...SP_DATOS_NEGOCIO_OBJETO_KEYS];
+    const _spMemCache = new Map();
     function spLeerDatoLocalSeguro(k, fallback) {
-      try { const raw = localStorage.getItem(k); return raw === null ? fallback : JSON.parse(raw); }
-      catch (e) { return fallback; }
+      if (_spMemCache.has(k)) {
+        const cached = _spMemCache.get(k);
+        return cached === undefined ? fallback : cached;
+      }
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw === null) { _spMemCache.set(k, undefined); return fallback; }
+        const parsed = JSON.parse(raw);
+        _spMemCache.set(k, parsed);
+        return parsed;
+      } catch (e) { return fallback; }
     }
-    // Cada modificación de datos importantes programa respaldo y sincronización.
+    window.addEventListener('storage', (ev) => { if (ev && ev.key) _spMemCache.delete(ev.key); });
+    window.addEventListener('sp-forzar-sync-consumo', () => { try { spSet(SP_KEYS.MOVIMIENTOS, spGet(SP_KEYS.MOVIMIENTOS)); } catch (_) {} });
     const spSet = (k, d) => {
+      try {
+        if (k === SP_KEYS.VENTAS && Array.isArray(d) && typeof window.spAuditarVentaNueva === 'function') {
+          window.spAuditarVentaNueva(d, spCajeroActual);
+        }
+        if (typeof window.spAuditarCambioProductos === 'function' && k === SP_KEYS.PRODUCTOS && Array.isArray(d)) {
+          window.spAuditarCambioProductos(d, spCajeroActual);
+        }
+      } catch (e) { console.warn('Auditoria spSet:', e); }
+      _spMemCache.set(k, d);
       localStorage.setItem(k, JSON.stringify(d));
       if (SP_DATOS_NEGOCIO_KEYS.includes(k)) {
         spProgramarRespaldoPorCambio();
@@ -1654,7 +1805,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     // Usa una fila central por negocio en Supabase. No reemplaza los respaldos.
     // ========================================================================
     const SP_SYNC_TABLA = 'sp_datos_compartidos_v3';
-    const SP_SYNC_KEYS = [SP_KEYS.PRODUCTOS, SP_KEYS.VENTAS, SP_KEYS.MOVIMIENTOS, SP_KEYS.CLIENTES, SP_KEYS.CAJA, ...SP_DATOS_NEGOCIO_EXTRA_KEYS, ...SP_DATOS_NEGOCIO_OBJETO_KEYS];
+    const SP_SYNC_KEYS = [SP_KEYS.PRODUCTOS, SP_KEYS.VENTAS, SP_KEYS.MOVIMIENTOS, SP_KEYS.CLIENTES, SP_KEYS.USUARIOS, SP_KEYS.CAJA, ...SP_DATOS_NEGOCIO_EXTRA_KEYS, ...SP_DATOS_NEGOCIO_OBJETO_KEYS, 'sp_admin_alertas_auditoria_v1', 'sp_admin_alertas_resueltas_v1', 'sp_admin_master_barcode_v1'];
     let spSyncTimer = null;
     let spSyncPolling = null;
     let spSyncEnCurso = false;
@@ -1664,7 +1815,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     // Protección contra pérdida masiva de inventario: baseline persistente y congelamiento local.
     const SP_SYNC_STOCK_SEGURO_KEY = 'sp_sync_stock_seguro_v1';
     const SP_SYNC_CONGELADO_KEY = 'sp_sync_inventario_congelado_v1';
-    const SP_SYNC_DEBOUNCE_MS = 10000; // 10 segundos para detectar/cancelar cambios accidentales.
+    const SP_SYNC_DEBOUNCE_MS = 350; // 10 segundos para detectar/cancelar cambios accidentales.
     function spSyncLeerStockSeguro() { try { const v=JSON.parse(localStorage.getItem(SP_SYNC_STOCK_SEGURO_KEY)||'[]'); return Array.isArray(v)?v:[]; } catch(e) { return []; } }
     function spSyncGuardarStockSeguro(productos) { if (Array.isArray(productos)) localStorage.setItem(SP_SYNC_STOCK_SEGURO_KEY, JSON.stringify(productos)); }
     // Recuperación local: guarda el estado actual antes de restaurar y nunca desbloquea la nube.
@@ -1708,15 +1859,42 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     // Nube desactivada por defecto: solo se habilita mediante la contraseña.
     const SP_SYNC_ACTIVO_KEY = 'sp_sync_activado_por_clave';
     const SP_SYNC_MODO_KEY = 'sp_sync_modo_nube_v1';
-    function spSyncModo() { return localStorage.getItem(SP_SYNC_MODO_KEY) || (localStorage.getItem(SP_SYNC_ACTIVO_KEY) === '1' ? 'multicaja' : 'desconectado'); }
-    function spSyncEsWifiLocal() { return spSyncModo() === 'wifi_local'; }
+    function spSyncModo() {
+      const guardado = String(localStorage.getItem(SP_SYNC_MODO_KEY) || '').trim();
+      // La conexión real con PC 1 prevalece sobre modos antiguos que hayan
+      // quedado guardados en esta caja (incluido un modo CAJA SOLA anterior).
+      const ipLocal = String(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '').trim();
+      const vinculadaAdmin = localStorage.getItem('sp_cajero_conectado_admin') === '1';
+      if (guardado === 'desconectado' || guardado === 'caja_sola') {
+        return guardado;
+      }
+      if (ipLocal || (vinculadaAdmin && ipLocal) || guardado === 'wifi_local') {
+        try { localStorage.setItem(SP_SYNC_MODO_KEY, 'wifi_local'); } catch (_) {}
+        return 'wifi_local';
+      }
+      if (guardado === 'caja_sola') return 'caja_sola';
+      return guardado || (localStorage.getItem(SP_SYNC_ACTIVO_KEY) === '1' ? 'multicaja' : 'desconectado');
+    }
+    function spSyncEsWifiLocal() { return localStorage.getItem(SP_SYNC_MODO_KEY) === 'wifi_local' || spSyncModo() === 'wifi_local'; }
     function spSyncEsCajaSola() { return spSyncModo() === 'caja_sola'; }
     function spSyncActivo() { return (localStorage.getItem(SP_SYNC_ACTIVO_KEY) === '1' || spSyncEsWifiLocal()) && !spSyncEsCajaSola(); }
     function spWifiLocalBaseUrl() {
-      const guardada = String(localStorage.getItem('sp_wifi_local_ip') || '').trim();
+      const esSecundaria = localStorage.getItem('sp_cajero_conectado_admin') === '1';
+      const guardada = String(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '').trim();
+      if (!esSecundaria && (!guardada || /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(guardada))) {
+        return 'http://127.0.0.1:3000';
+      }
       const desdePreload = window.spElectron && window.spElectron.serverUrl;
-      if (guardada) return /^https?:\/\//i.test(guardada) ? guardada.replace(/\/$/, '') : 'http://' + guardada.replace(/\/$/, '');
-      return desdePreload || 'http://localhost:3000';
+      let base = guardada || desdePreload || 'http://127.0.0.1:3000';
+      base = String(base).trim().replace(/\/+$/, '');
+      if (!/^https?:\/\//i.test(base)) base = 'http://' + base;
+      try {
+        const u = new URL(base);
+        if (!u.port) u.port = '3000';
+        return u.origin;
+      } catch (_) {
+        return base + (/:\d+$/.test(base) ? '' : ':3000');
+      }
     }
     function spWifiLocalNormalizarIP(valor) {
       let v = String(valor || '').trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
@@ -1811,7 +1989,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (spSyncTimer) { clearTimeout(spSyncTimer); spSyncTimer = null; }
         // Aplica el estado confirmado por Supabase. spSyncAplicar conserva y combina
         // los cortes/turnos locales por ID; ventas y movimientos adoptan la nube.
-        spSyncAplicar(remoto.payload);
+        spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');
         // Reafirma el inventario vacío y su nueva línea base de protección.
         localStorage.setItem(SP_KEYS.PRODUCTOS, '[]');
         spSyncGuardarStockSeguro([]);
@@ -1852,7 +2030,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           alert('Multicaja no está activada en esta computadora. Usá el botón Multicaja para configurarla.');
           return;
         }
-        if (!navigator.onLine) {
+        if (!navigator.onLine && !(typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal())) {
           spActualizarBotonMulticaja('aviso');
           alert('No hay conexión a Internet. Revisá la conexión y volvé a tocar el botón de recarga.');
           return;
@@ -1975,7 +2153,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (!decision) return;
         if (spSyncPolling) { clearInterval(spSyncPolling); spSyncPolling = null; }
         if (spSyncTimer) { clearTimeout(spSyncTimer); spSyncTimer = null; }
-        localStorage.removeItem(SP_SYNC_ACTIVO_KEY); localStorage.removeItem(SP_SYNC_MODO_KEY); localStorage.removeItem('sp_sync_business_override'); localStorage.removeItem('sp_wifi_local_ip');
+        localStorage.removeItem(SP_SYNC_ACTIVO_KEY); localStorage.removeItem(SP_SYNC_MODO_KEY); localStorage.removeItem('sp_sync_business_override'); localStorage.removeItem('sp_wifi_local_ip'); localStorage.removeItem('sp_sync_wifi_url'); localStorage.removeItem('sp_cajero_conectado_admin'); localStorage.setItem('sp_sync_modo_nube_v1', 'desconectado');
         spActualizarBotonMulticaja('off'); spSyncStatus('Nube desconectada · datos locales', '');
         const refresh = document.getElementById('btn-multicaja-refresh'); if (refresh) refresh.style.display = 'none';
         await spMostrarDialogoNube({
@@ -2028,17 +2206,17 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const r=await fetch(base+'/api/sync',{cache:'no-store'});
       if(!r.ok)throw new Error('Servidor Wi-Fi HTTP '+r.status);
       let remoto=await r.json();
-      const maquina=String(localStorage.getItem('sp_client_id')||'').trim();
+      let maquina=String(localStorage.getItem('sp_client_id')||'').trim(); if(!maquina){ maquina='CLI-'+Math.random().toString(36).slice(2,10).toUpperCase(); localStorage.setItem('sp_client_id',maquina); }
       if(!maquina)throw new Error('No se encontró el identificador de esta computadora (CLI).');
       localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1');
       localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');
       if(esPrincipal){
-        localStorage.removeItem('sp_wifi_local_ip');
+        localStorage.removeItem('sp_wifi_local_ip'); localStorage.removeItem('sp_sync_wifi_url'); localStorage.removeItem('sp_cajero_conectado_admin'); localStorage.setItem('sp_sync_modo_nube_v1', 'desconectado');
         localStorage.removeItem('sp_sync_business_override');
         const negocio=String(localStorage.getItem('sp_client_id')||maquina);
         if(remoto&&remoto.payload){
           spSyncPrepararIdentidadEquipo(remoto.payload,maquina,remoto.negocio_id||negocio);
-          spSyncAplicar(remoto.payload);
+          spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');
           spSyncUltimaVersion=Number(remoto.version)||0;
           spSyncUltimoPayload=spSyncRemotoTexto(remoto.payload);
         }else{
@@ -2053,7 +2231,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if(negocio)localStorage.setItem('sp_sync_business_override',negocio);
         else localStorage.removeItem('sp_sync_business_override');
         spSyncPrepararIdentidadEquipo(remoto.payload,maquina,negocio||maquina);
-        spSyncAplicar(remoto.payload);
+        spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');
         spSyncUltimaVersion=Number(remoto.version)||0;
         spSyncUltimoPayload=spSyncRemotoTexto(remoto.payload);
       }
@@ -2095,6 +2273,16 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         try {
           const r=await fetch(localUrl+'/api/info'); if(!r.ok)throw new Error('Servidor local no disponible. Ejecutá el sistema desde Electron.');
           await spWifiLocalInicializarConexion(localUrl,true,overlay);
+          try {
+            if (typeof window.spObtenerCodigoAdminBarcode === 'function') {
+              const codAdmin = window.spObtenerCodigoAdminBarcode();
+              if (codAdmin && typeof spSyncPayloadLocal === 'function') {
+                const pAdmin = spSyncPayloadLocal();
+                pAdmin['sp_admin_master_barcode_v1'] = codAdmin;
+                await fetch(localUrl + '/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload: pAdmin }) });
+              }
+            }
+          } catch (_) {}
           spSyncStatus('WI-FI LOCAL activo · PC Principal · cada 5 segundos','ok');
         } catch(e){alert('No se pudo activar el servidor local.\\n\\n'+(e.message||e));}
         finally{activar.disabled=false;activar.textContent='Activar Servidor Local';}
@@ -2107,6 +2295,12 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           const remoto=await r.json();if(!remoto||!remoto.payload)throw new Error('La PC Principal todavía no inicializó los datos. Activá primero el servidor en la PC Principal.');
           localStorage.setItem('sp_wifi_local_ip',base);
           await spWifiLocalInicializarConexion(base,false,overlay);
+          try {
+            const codRemoto = remoto && remoto.payload && remoto.payload['sp_admin_master_barcode_v1'];
+            if (codRemoto && String(codRemoto).trim().length >= 4 && typeof window.spAplicarCodigoAdminExterno === 'function') {
+              window.spAplicarCodigoAdminExterno(String(codRemoto).trim());
+            }
+          } catch (_) {}
           spSyncStatus('WI-FI LOCAL conectado a '+base+' · cada 5 segundos','ok');
         }catch(e){alert('No se pudo conectar con la PC Principal.\\n\\nVerificá que ambas PC estén en la misma red y que Windows permita el puerto 3000.\\n\\n'+(e.message||e));}
         finally{probar.disabled=false;probar.textContent='Probar y Conectar';}
@@ -2175,7 +2369,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if(spSyncPolling){clearInterval(spSyncPolling);spSyncPolling=null;}if(spSyncTimer){clearTimeout(spSyncTimer);spSyncTimer=null;}
         localStorage.setItem('sp_sync_business_override',destino);localStorage.setItem(SP_SYNC_MODO_KEY,'caja_sola');localStorage.removeItem(SP_SYNC_ACTIVO_KEY);
         spSyncUltimaVersion=Number(remoto.version)||Date.parse(remoto.updated_at)||0;spSyncUltimoPayload=spSyncRemotoTexto(remoto.payload);spSyncPrimeraCarga=false;
-        spSyncAplicar(remoto.payload);
+        spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');
         if(overlay)overlay.remove();const refresh=document.getElementById('btn-multicaja-refresh');if(refresh)refresh.style.display='';
         spActualizarListaLogin();spActualizarBotonMulticaja('ok');spSyncStatus('Nube · Caja sola · cuenta recuperada · guardado manual o al corte','ok');
         const portada=document.getElementById('sp-portada'),registro=document.getElementById('sp-registro'),login=document.getElementById('pantalla-login');if(registro)registro.style.display='none';if(portada)portada.style.display='none';if(login)document.body.classList.remove('sp-autenticado'); spCentrarTarjetaAccesoPala('login');
@@ -2231,7 +2425,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         } catch (e) {}
         if (typeof spGuardarSesionActiva === 'function') spGuardarSesionActiva();
       }
-      if (typeof spActualizarListaLogin === 'function') spActualizarListaLogin();
+      if (typeof spActualizarListaLogin === 'function') spActualizarListaLogin(); const _mUsr = document.getElementById('modal-usuarios'); if (typeof spRenderAdministracionUsuarios === 'function' && (!_mUsr || _mUsr.style.display === 'none')) spRenderAdministracionUsuarios();
       return nombreNuevo;
     }
 
@@ -2255,7 +2449,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const escrito = String(input.value || '').trim();
       const destino = escrito || maquina;
       if (!/^CLI-[A-Za-z0-9-]+$/i.test(destino)) { alert('El código no tiene un formato CLI válido.'); input.focus(); return; }
-      if (!navigator.onLine) { alert('Necesitás conexión a internet para verificar y conectar este negocio.'); return; }
+      if (!navigator.onLine && !(typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal())) { alert('Necesitás conexión a internet para verificar y conectar este negocio.'); return; }
       if (spOfflineObtenerPendientes().length) { alert('Hay ventas pendientes de sincronizar en esta PC. Primero conectate a internet y sincronizalas antes de cambiar de negocio.'); return; }
       const boton = document.querySelector('.sp-multicaja-conectar');
       if (boton) { boton.disabled = true; boton.textContent = 'Verificando…'; }
@@ -2288,7 +2482,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         // En una caja nueva, aplicar los datos del CLI validado antes de abrir el acceso.
         // spSyncInicial requiere un cajero ya autenticado, por eso no sirve para la primera carga.
         if (remoto && remoto.payload) {
-          spSyncAplicar(remoto.payload);
+          spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');
           spSyncUltimaVersion = Number(remoto.version) || Date.parse(remoto.updated_at) || 0;
           spSyncUltimoPayload = spSyncRemotoTexto(remoto.payload);
           spSyncPrimeraCarga = false;
@@ -2304,7 +2498,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         const login = document.getElementById('pantalla-login');
         if (registro) registro.style.display = 'none';
         if (portada) portada.style.display = 'none';
-        if (login) login.style.display = 'flex';
+        try { if (window.spElectron && window.spElectron.modoRegistro) window.spElectron.modoRegistro(false); } catch (e) {}
+      if (login) login.style.display = 'flex';
         const usuarioLogin = document.getElementById('login-usuario');
         if (usuarioLogin) usuarioLogin.focus();
         spActualizarBotonMulticaja('ok');
@@ -2333,7 +2528,22 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     function spSyncQuitarEliminado(codigo) { const c=String(codigo); const a=spSyncObtenerEliminados().filter(x=>x!==c); localStorage.setItem(SP_SYNC_PRODUCTOS_ELIMINADOS_KEY,JSON.stringify(a)); }
     function spSyncPayloadLocal() {
       const data = {};
-      SP_SYNC_KEYS.forEach(k => { data[k] = spGet(k); });
+      try {
+        const prevPend = (JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || []).filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spSincronizarAlertasAdminDesdePayload === 'function') spSincronizarAlertasAdminDesdePayload(payload);
+        const postLista = JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || [];
+        const postPend = postLista.filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+
+        if (postPend > prevPend && typeof spEsAdministrador === 'function' && spEsAdministrador()) {
+          const ultima = postLista.find(a => a && a.estado === 'PENDIENTE');
+          if (ultima && typeof spNotificar === 'function') {
+            spNotificar('⚠️ Alerta de ' + (ultima.cajero || 'Cajero') + ': ' + (ultima.titulo || ''), 'warning');
+          }
+        }
+      } catch (_) {}
+      ['sp_perdidas_mercaderia_v1', 'sp_abonos_consumo_usuarios_v1'].forEach(ck => { if (Array.isArray(SP_SYNC_KEYS) && !SP_SYNC_KEYS.includes(ck)) SP_SYNC_KEYS.push(ck); });
+      SP_SYNC_KEYS.forEach(k => { data[k] = (function(k){ try { const raw = localStorage.getItem(k); if (raw === null) return null; if (k === 'sp_admin_master_barcode_v1') return raw; return JSON.parse(raw); } catch(_) { return localStorage.getItem(k); } })(k); });
       data.sp_productos_eliminados = spSyncObtenerEliminados();
       data.sp_clientes_eliminados = spSyncObtenerClientesEliminados();
       // Metadatos mínimos para que otra PC pueda localizar esta cuenta por nombre y correo.
@@ -2352,7 +2562,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         const cancelar=document.createElement('button');cancelar.type='button';cancelar.textContent='Cancelar';cancelar.style.cssText='padding:10px 16px;border:1px solid #64748b;border-radius:8px;background:#334155;color:#fff;font-weight:800;cursor:pointer;';
         const aceptar=document.createElement('button');aceptar.type='button';aceptar.textContent='Aceptar';aceptar.style.cssText='padding:10px 16px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:900;cursor:pointer;';
         const cerrar=valor=>{overlay.remove();resolve(valor);};cancelar.onclick=()=>cerrar(null);aceptar.onclick=()=>cerrar(input.value);input.addEventListener('keydown',e=>{if(e.key==='Enter')aceptar.click();if(e.key==='Escape')cancelar.click();});
-        botones.append(cancelar,aceptar);caja.append(titulo,input,botones);overlay.appendChild(caja);document.body.appendChild(overlay);input.focus();
+        botones.append(cancelar,aceptar);caja.append(titulo,input,botones);overlay.appendChild(caja);overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);input.focus();
       });
     }
     async function spRestablecerCuentaCompleta() {
@@ -2400,7 +2611,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         // En multicaja se vacían los datos compartidos, pero se mantiene la identidad
         // del comercio para que la nube siga asociada al mismo código CLI.
         if (spSyncActivo()) {
-          if (!navigator.onLine) {
+          if (!navigator.onLine && !(typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal())) {
             throw new Error('No hay conexión a internet. Para evitar que otras PC recuperen datos antiguos, no se restableció la cuenta.');
           }
           const vacio = {};
@@ -2410,7 +2621,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
               : (k === SP_KEYS.CAJA ? {} : []);
           });
           // El catálogo demo se restaura también en el estado compartido de la nube.
-          vacio[SP_KEYS.PRODUCTOS] = spClonarProductosInicialesAlmacen();
+          vacio[SP_KEYS.PRODUCTOS] = [];
           vacio.sp_productos_eliminados = [];
           vacio.sp_clientes_eliminados = [];
           let contacto = {};
@@ -2566,32 +2777,43 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     async function spV3RPC(nombre,args){
       if(spSyncEsWifiLocal()){
         const base=spWifiLocalBaseUrl();
+        const leerRespuestaWifi = async (respuesta, operacion) => {
+          const texto = await respuesta.text();
+          let datos;
+          try { datos = texto ? JSON.parse(texto) : {}; }
+          catch (_) {
+            const muestra = String(texto || '').trim().slice(0, 100);
+            throw new Error('La PC Principal respondió un texto que no es JSON en ' + operacion + ' (HTTP ' + respuesta.status + '): ' + (muestra || 'respuesta vacía') + '. Verificá que PC 1 tenga abierta la misma versión de Sistemas Pala y que la IP/puerto sea el correcto.');
+          }
+          if (respuesta.status === 409 && datos && datos.conflicto) return datos; if (respuesta.status === 409 && datos && datos.conflicto) return datos; if (!respuesta.ok) throw new Error('Servidor Wi-Fi HTTP ' + respuesta.status + ' · ' + String(datos.error || datos.message || texto || 'error de conexión'));
+          return datos;
+        };
         if(nombre==='sp_v3_cli_obtener'||nombre==='sp_v3_cli_version'){
-          const r=await fetch(base+'/api/sync',{cache:'no-store'});if(!r.ok)throw new Error('Servidor Wi-Fi HTTP '+r.status);
-          const d=await r.json();if(!d||!d.payload)return null;
+          const r=await fetch(base+'/api/sync',{cache:'no-store'});
+          const d=await leerRespuestaWifi(r, 'lectura de datos');if(!d||!d.payload)return null;
           return nombre==='sp_v3_cli_version'?{negocio_id:d.negocio_id||args.p_negocio_id,version:d.version,actualizado_en:d.updated_at,restore_version:Number(d.restore_version)||0}:{negocio_id:d.negocio_id||args.p_negocio_id,payload:d.payload,version:d.version,actualizado_en:d.updated_at,restore_version:Number(d.restore_version)||0};
         }
         if(nombre==='sp_v3_cli_guardar_protegido'){
           const r=await fetch(base+'/api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({negocio_id:args.p_negocio_id,payload:args.p_payload,version_esperada:args.p_version_esperada})});
-          const d=await r.json().catch(()=>({}));if(r.status===409&&d.conflicto)return d;if(!r.ok)throw new Error('Servidor Wi-Fi HTTP '+r.status+' · '+(d.error||'error'));return d;
+          const d=await leerRespuestaWifi(r, 'guardado de datos');if(r.status===409&&d.conflicto)return d;return d;
         }
         if(nombre==='sp_v3_cli_cerrar_turno'){
           const r=await fetch(base+'/api/turnos/cerrar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
             negocio_id:args.p_negocio_id,usuario:args.p_usuario,turno_id:args.p_turno_id,turno:args.p_turno,corte:args.p_corte
           })});
-          const d=await r.json().catch(()=>({}));
-          if(!r.ok||d.ok===false)throw new Error(d.error||('Servidor Wi-Fi HTTP '+r.status));
+          const d=await leerRespuestaWifi(r, 'cierre de turno');
+          if(d.ok===false)throw new Error(d.error||'El servidor no confirmó el cierre de turno.');
           return d;
         }
         if(nombre==='sp_v3_cli_confirmar_venta_atomica'){
           // El servidor valida stock, descuenta y registra el ticket en una sola
           // operación. La clave syncId hace idempotentes los reintentos.
           const r=await fetch(base+'/api/ventas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({negocio_id:args.p_negocio_id,venta:args.p_venta})});
-          const d=await r.json().catch(()=>({}));
-          if(!r.ok||d.ok===false)throw new Error(d.error||('Servidor Wi-Fi HTTP '+r.status));
+          const d=await leerRespuestaWifi(r, 'confirmación de venta');
+          if(d.ok===false)throw new Error(d.error||'El servidor no confirmó la venta.');
           return d;
         }
-        return {ok:true};
+        return {ok:true, wifi_local:true};
       }
       const r=await fetch(spObtenerSupabaseUrl()+'/rest/v1/rpc/'+nombre,{method:'POST',headers:spSyncHeaders(),body:JSON.stringify(args)});
       if(!r.ok)throw new Error('RPC '+nombre+' HTTP '+r.status+' · '+await r.text());return r.json();
@@ -2675,7 +2897,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           const cancelar = document.createElement('button');
           cancelar.type = 'button';
           cancelar.textContent = 'Cancelar';
-          cancelar.style.cssText = 'border:1px solid #475569;background:#263449;color:#e2e8f0;border-radius:9px;padding:10px 16px;font-weight:700;cursor:pointer;';
+          cancelar.style.cssText = 'border:1px solid #475569;background:#263449;color:' + (esOscuro ? '#e2e8f0' : '#0f172a') + ';border-radius:9px;padding:10px 16px;font-weight:700;cursor:pointer;';
           cancelar.addEventListener('click', () => cerrar(false));
           acciones.appendChild(cancelar);
         }
@@ -2689,7 +2911,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         overlay.appendChild(panel);
         overlay.addEventListener('click', ev => { if (ev.target === overlay && confirmar) cerrar(false); });
         overlay.addEventListener('keydown', ev => { if (ev.key === 'Escape' && confirmar) cerrar(false); });
-        document.body.appendChild(overlay);
+        overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
         aceptar.focus();
       });
     }
@@ -2705,7 +2928,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if (!spSyncEsWifiLocal()) return payloadLocal || spSyncPayloadLocal();
       const base = spWifiLocalBaseUrl();
       const respuesta = await fetch(base + '/api/sync?respaldo=' + Date.now(), { cache: 'no-store' });
-      if (!respuesta.ok) throw new Error('Servidor Wi-Fi HTTP ' + respuesta.status + ' al leer la base central.');
+      if (respuesta.status === 409 && datos && datos.conflicto) return datos; if (respuesta.status === 409 && datos && datos.conflicto) return datos; if (!respuesta.ok) throw new Error('Servidor Wi-Fi HTTP ' + respuesta.status + ' al leer la base central.');
       const estado = await respuesta.json();
       if (!estado || !estado.payload || typeof estado.payload !== 'object') {
         throw new Error('La PC Principal todavía no tiene una base compartida completa.');
@@ -2815,7 +3038,17 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         r[clave]=Array.from(resultado.values());
       };
       fusionarRegistros(SP_KEYS.VENTAS);
-      fusionarRegistros(SP_KEYS.MOVIMIENTOS);
+      fusionarRegistros(SP_KEYS.MOVIMIENTOS); fusionarRegistros('sp_perdidas_mercaderia_v1'); fusionarRegistros('sp_abonos_consumo_usuarios_v1'); // fusion alertas manejada por spSincronizarAlertasAdminDesdePayload
+      const usrRemotos = Array.isArray(remoto?.[SP_KEYS.USUARIOS]) ? remoto[SP_KEYS.USUARIOS].slice() : [];
+      const usrLocales = Array.isArray(local?.[SP_KEYS.USUARIOS]) ? local[SP_KEYS.USUARIOS] : [];
+      const usrPend = typeof spObtenerUsuariosOffline === 'function' ? spObtenerUsuariosOffline() : [];
+      [...usrLocales, ...usrPend].forEach(ul => {
+        if (!ul || !ul.usuario) return;
+        const idx = usrRemotos.findIndex(ur => ur && String(ur.usuario || '').toLowerCase() === String(ul.usuario).toLowerCase());
+        if (idx < 0) usrRemotos.push(ul);
+        else if (usrPend.some(p => String(p.usuario || '').toLowerCase() === String(ul.usuario).toLowerCase())) usrRemotos[idx] = { ...usrRemotos[idx], ...ul };
+      });
+      if (usrRemotos.length) r[SP_KEYS.USUARIOS] = usrRemotos;
 
       // La caja se fusiona por (ID de turno + usuario exacto). Así el cierre
       // de Administrador2 nunca reemplaza ni cierra el turno de Administrador.
@@ -2864,8 +3097,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       };
       return r;
     }
-    async function spSyncGuardarRemoto(payload){
-      if(spVisorBloquearOperacion())return;
+    async function spSyncGuardarRemoto(payload, permitirVisorUsuarios=false){
+      if(!permitirVisorUsuarios && spVisorBloquearOperacion())return;
       let intentoPayload=payload, esperado=Number(spSyncUltimaVersion)||0;
       let d=await spV3RPC('sp_v3_cli_guardar_protegido',{p_negocio_id:spSyncNegocioId(),p_payload:intentoPayload,p_version_esperada:esperado});
       if(d&&d.conflicto===true){
@@ -2884,9 +3117,124 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if(Array.isArray(merged[SP_KEYS.PRODUCTOS]))spSyncGuardarStockSeguro(merged[SP_KEYS.PRODUCTOS]);
       return merged;
     }
+    function spSincronizarAlertasAdminDesdePayload(payload) {
+      try {
+        if (!payload || !Array.isArray(payload['sp_admin_alertas_auditoria_v1'])) return;
+        const KEY = 'sp_admin_alertas_auditoria_v1';
+        const KEY_RES = 'sp_admin_alertas_resueltas_v1';
+        const remotas = payload[KEY];
+        const locales = JSON.parse(localStorage.getItem(KEY) || '[]');
+        const setResLocal = new Set(JSON.parse(localStorage.getItem(KEY_RES) || '[]').map(String));
+        if (Array.isArray(payload[KEY_RES])) {
+          payload[KEY_RES].forEach(x => { if (x) setResLocal.add(String(x)); });
+        }
+
+        const firmaDe = (a) => [a?.fecha || '', a?.hora || '', a?.cajero || '', a?.titulo || '', a?.detalle || ''].join('|');
+        const claveDe = (a) => String((a && (a.id || firmaDe(a))) || '');
+        const estaResuelta = (a) => {
+          if (!a) return false;
+          if (a.estado && a.estado !== 'PENDIENTE') return true;
+          if (a.id && setResLocal.has(String(a.id))) return true;
+          const f = firmaDe(a);
+          return !!(f && setResLocal.has(f));
+        };
+
+        const mapa = new Map();
+        (Array.isArray(locales) ? locales : []).forEach(a => {
+          const k = claveDe(a);
+          if (!k) return;
+          if (estaResuelta(a) && a.estado === 'PENDIENTE') {
+            a.estado = 'REVISADA';
+            a.resolucion = a.resolucion || 'OK';
+            a.notaAdmin = a.notaAdmin || 'OK, todo bien';
+          }
+          mapa.set(k, a);
+        });
+
+        let nuevasPendientes = 0;
+        const cajeroActualLower = String(window.spCajeroActual || '').trim().toLowerCase();
+
+        remotas.forEach(a => {
+          const k = claveDe(a);
+          if (!k) return;
+          if (estaResuelta(a)) {
+            const resueltaObj = {
+              ...a,
+              estado: 'REVISADA',
+              resolucion: (a.resolucion && a.resolucion !== 'PENDIENTE') ? a.resolucion : 'OK',
+              notaAdmin: a.notaAdmin || 'OK, todo bien'
+            };
+            if (a.id) setResLocal.add(String(a.id));
+            setResLocal.add(firmaDe(a));
+            mapa.set(k, resueltaObj);
+            return;
+          }
+          if (!mapa.has(k)) {
+            mapa.set(k, a);
+            const autorLower = String((a && a.cajero) || '').trim().toLowerCase();
+            if (!autorLower || autorLower !== cajeroActualLower) {
+              nuevasPendientes++;
+            }
+          } else {
+            const prev = mapa.get(k);
+            if (prev && prev.estado !== 'PENDIENTE') {
+              if (prev.id) setResLocal.add(String(prev.id));
+              setResLocal.add(firmaDe(prev));
+            } else if (a && a.estado && a.estado !== 'PENDIENTE') {
+              mapa.set(k, a);
+            }
+          }
+        });
+
+        const resultado = Array.from(mapa.values())
+          .sort((x, y) => Number(y?.timestamp || 0) - Number(x?.timestamp || 0))
+          .slice(0, 300);
+
+        localStorage.setItem(KEY, JSON.stringify(resultado));
+        localStorage.setItem(KEY_RES, JSON.stringify(Array.from(setResLocal).slice(-1500)));
+
+        if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+
+        if (document.getElementById('sp-modal-alertas-admin') && typeof spRenderContenidoAlertasAdmin === 'function') {
+          spRenderContenidoAlertasAdmin();
+        }
+
+        if (nuevasPendientes > 0) {
+          const esAdmin = (typeof spEsAdministrador === 'function' && spEsAdministrador()) || String(window.spCajeroActual || '').trim().toLowerCase().startsWith('admin');
+          if (esAdmin) {
+            if (typeof window.spReproducirSonidoAlertaAdmin === 'function') {
+              window.spReproducirSonidoAlertaAdmin();
+            }
+            const totalPend = resultado.filter(x => x && x.estado === 'PENDIENTE').length;
+            const modalAtencion = document.getElementById('sp-modal-atencion-admin');
+            if (modalAtencion) modalAtencion.remove();
+            if (typeof window.spMostrarCartelAtencionAdmin === 'function' && totalPend > 0) {
+              setTimeout(() => window.spMostrarCartelAtencionAdmin(totalPend), 200);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     function spSyncAplicarPayloadSinRender(payload) {
+      spSincronizarAlertasAdminDesdePayload(payload);
       if (!payload || typeof payload !== 'object') return;
-      SP_SYNC_KEYS.forEach(k => {
+      try {
+        const prevPend = (JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || []).filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spSincronizarAlertasAdminDesdePayload === 'function') spSincronizarAlertasAdminDesdePayload(payload);
+        const postLista = JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || [];
+        const postPend = postLista.filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+
+        if (postPend > prevPend && typeof spEsAdministrador === 'function' && spEsAdministrador()) {
+          const ultima = postLista.find(a => a && a.estado === 'PENDIENTE');
+          if (ultima && typeof spNotificar === 'function') {
+            spNotificar('⚠️ Alerta de ' + (ultima.cajero || 'Cajero') + ': ' + (ultima.titulo || ''), 'warning');
+          }
+        }
+      } catch (_) {}
+      SP_SYNC_KEYS.forEach(k => { if (k === 'sp_admin_alertas_auditoria_v1' || k === 'sp_admin_alertas_resueltas_v1') return;
+        if (k === 'sp_admin_alertas_auditoria_v1' || k === 'sp_admin_alertas_resueltas_v1') return;
         if (Object.prototype.hasOwnProperty.call(payload, k)) {
           localStorage.setItem(k, JSON.stringify(payload[k]));
         }
@@ -2963,7 +3311,21 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       }
       // Escritura directa: no usar spSet aquí porque programaría otra sincronización
       // mientras se está reemplazando la base restaurada.
-      SP_SYNC_KEYS.forEach(k => {
+      try {
+        const prevPend = (JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || []).filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spSincronizarAlertasAdminDesdePayload === 'function') spSincronizarAlertasAdminDesdePayload(payload);
+        const postLista = JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || [];
+        const postPend = postLista.filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+
+        if (postPend > prevPend && typeof spEsAdministrador === 'function' && spEsAdministrador()) {
+          const ultima = postLista.find(a => a && a.estado === 'PENDIENTE');
+          if (ultima && typeof spNotificar === 'function') {
+            spNotificar('⚠️ Alerta de ' + (ultima.cajero || 'Cajero') + ': ' + (ultima.titulo || ''), 'warning');
+          }
+        }
+      } catch (_) {}
+      SP_SYNC_KEYS.forEach(k => { if (k === 'sp_admin_alertas_auditoria_v1' || k === 'sp_admin_alertas_resueltas_v1') return;
         if (Object.prototype.hasOwnProperty.call(datosAplicar, k)) {
           localStorage.setItem(k, JSON.stringify(datosAplicar[k]));
         }
@@ -2982,23 +3344,246 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
     // Operaciones puntuales se traducen al payload central V3; el stock se ajusta localmente
     // por la lógica POS y se sincroniza como parte del conjunto de datos.
+        const SP_WIFI_PROD_QUEUE_KEY = 'sp_wifi_productos_pendientes_v1';
+
+    function spWifiLeerColaProductos() {
+      try {
+        const v = JSON.parse(localStorage.getItem(SP_WIFI_PROD_QUEUE_KEY) || '[]');
+        return Array.isArray(v) ? v : [];
+      } catch (_) { return []; }
+    }
+
+    function spWifiGuardarColaProductos(cola) {
+      try {
+        localStorage.setItem(SP_WIFI_PROD_QUEUE_KEY, JSON.stringify(Array.isArray(cola) ? cola : []));
+      } catch (_) {}
+    }
+
+    function spWifiReaplicarColaLocal() {
+      const cola = spWifiLeerColaProductos();
+      if (!cola.length) return;
+      const actuales = spGet(SP_KEYS.PRODUCTOS);
+      let cambio = false;
+      for (const item of cola) {
+        const cod = String(item.codigo || '').trim();
+        const ix = actuales.findIndex(p => String(p.codigo) === cod);
+        if (ix >= 0) {
+          const baseProd = { ...actuales[ix] };
+          const prodLimpio = { ...(item.producto || {}) };
+          const tieneDelta = Number.isFinite(Number(item.deltaStock)) && Math.abs(Number(item.deltaStock)) > 0.00001;
+          if (tieneDelta) {
+            delete prodLimpio.stock;
+            actuales[ix] = { ...baseProd, ...prodLimpio, codigo: cod, stock: Math.max(0, +(Number(baseProd.stock || 0) + Number(item.deltaStock)).toFixed(3)) };
+          } else {
+            actuales[ix] = { ...baseProd, ...prodLimpio, codigo: cod };
+          }
+          cambio = true;
+        }
+      }
+      if (cambio) {
+        localStorage.setItem(SP_KEYS.PRODUCTOS, JSON.stringify(actuales));
+        if (typeof spSyncGuardarStockSeguro === 'function') spSyncGuardarStockSeguro(actuales);
+      }
+    }
+
+    function spWifiBaseServidorLocal() {
+      const ipRaw = String(localStorage.getItem('sp_sync_wifi_url') || localStorage.getItem('sp_wifi_local_ip') || '').trim();
+      return (typeof spSyncWifiBaseUrl === 'function'
+        ? spSyncWifiBaseUrl()
+        : (/^https?:\/\//i.test(ipRaw) ? ipRaw : (ipRaw ? 'http://' + ipRaw + ':3000' : 'http://127.0.0.1:3000'))
+      ).replace(/\/$/, '');
+    }
+
+    async function spWifiEnviarItemProducto(base, item) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1500);
+      try {
+        const r = await fetch(base + '/api/productos/guardar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            codigo: String(item.codigo || '').trim(),
+            producto: item.producto || {},
+            deltaStock: item.deltaStock
+          })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.ok === false) return { ok: false, fatal: r.status === 404 };
+        if (d.producto) {
+          const actuales = spGet(SP_KEYS.PRODUCTOS);
+          const ix = actuales.findIndex(p => String(p.codigo) === String(item.codigo));
+          if (ix >= 0) actuales[ix] = d.producto; else actuales.push(d.producto);
+          localStorage.setItem(SP_KEYS.PRODUCTOS, JSON.stringify(actuales));
+          if (typeof spSyncGuardarStockSeguro === 'function') spSyncGuardarStockSeguro(actuales);
+        }
+        if (Number(d.version) > Number(spSyncUltimaVersion || 0)) {
+          spSyncUltimaVersion = Number(d.version);
+        }
+        spSyncUltimoPayload = spSyncRemotoTexto(spSyncPayloadLocal());
+        return { ok: true };
+      } catch (_) {
+        return { ok: false, fatal: false };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    let spWifiFlushingProductos = false;
+    async function spWifiFlushColaProductos() {
+      if (spWifiFlushingProductos) return;
+      const cola = spWifiLeerColaProductos();
+      if (!cola.length) return;
+      spWifiFlushingProductos = true;
+      try {
+        const base = spWifiBaseServidorLocal();
+        const restantes = [];
+        for (let i = 0; i < cola.length; i++) {
+          const res = await spWifiEnviarItemProducto(base, cola[i]);
+          if (!res.ok && !res.fatal) {
+            restantes.push(...cola.slice(i));
+            break;
+          }
+        }
+        spWifiGuardarColaProductos(restantes);
+        if (restantes.length > 0) {
+          spWifiReaplicarColaLocal();
+        } else if (typeof spRenderProductos === 'function') {
+          try { spRenderProductos(); } catch (_) {}
+        }
+      } finally {
+        spWifiFlushingProductos = false;
+      }
+    }
+
+    if (!window._spWifiProdFlushInterval) {
+      window._spWifiProdFlushInterval = setInterval(() => {
+        if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal()) {
+          spWifiReaplicarColaLocal();
+          spWifiFlushColaProductos();
+        }
+      }, 3000);
+    }
+
+    async function spWifiGuardarProductoDirecto(codigo, producto, deltaStock) {
+      const cod = String(codigo || '').trim();
+      const tieneDelta = Number.isFinite(Number(deltaStock)) && Math.abs(Number(deltaStock)) > 0.00001;
+
+      // 1. Aplicar inmediatamente en localStorage de esta PC (0ms, sin pedir permiso a PC 1)
+      const actuales = spGet(SP_KEYS.PRODUCTOS);
+      const ix = actuales.findIndex(p => String(p.codigo) === cod);
+      if (ix >= 0) {
+        const baseProd = { ...actuales[ix] };
+        const prodLimpio = { ...(producto || {}) };
+        if (tieneDelta) {
+          delete prodLimpio.stock;
+          actuales[ix] = { ...baseProd, ...prodLimpio, codigo: cod, stock: Math.max(0, +(Number(baseProd.stock || 0) + Number(deltaStock)).toFixed(3)) };
+        } else {
+          actuales[ix] = { ...baseProd, ...prodLimpio, codigo: cod };
+        }
+        localStorage.setItem(SP_KEYS.PRODUCTOS, JSON.stringify(actuales));
+        if (typeof spSyncGuardarStockSeguro === 'function') spSyncGuardarStockSeguro(actuales);
+      }
+
+      // 2. Guardar en cola persistente para PC 1 (si PC 1 esta apagada, queda en espera)
+      const cola = spWifiLeerColaProductos();
+      cola.push({
+        id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        codigo: cod,
+        producto: producto || {},
+        deltaStock: tieneDelta ? Number(deltaStock) : null,
+        ts: Date.now()
+      });
+      spWifiGuardarColaProductos(cola);
+
+      // 3. Intentar enviar en segundo plano sin bloquear el cierre del modal
+      spWifiFlushColaProductos();
+      return { ok: true, offlineQueued: true };
+    }
+
     async function spSyncReponerStock(codigo,delta,producto,eventId){
-      if(!spSyncActivo())return null;const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];
-      const i=lista.findIndex(p=>String(p.codigo)===String(codigo));if(i<0)throw new Error('Producto no encontrado en catálogo compartido.');
-      lista[i]={...lista[i],...(producto||{}),stock:Math.max(0,+(Number(lista[i].stock||0)+Number(delta||0)).toFixed(3))};payload[SP_KEYS.PRODUCTOS]=lista;
-      const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+      if (spSyncActivo() && spSyncEsWifiLocal()) { const resW = await spWifiGuardarProductoDirecto(codigo, producto, Number(delta || 0)); return spSyncPayloadLocal(); }
+      try {
+        if ((Date.now() - Number(window._spUltimaAuditoriaDirectaTs || 0)) >= 2000 && typeof window.spRegistrarAlertaAdmin === 'function') {
+          const prodActual = (spGet(SP_KEYS.PRODUCTOS) || []).find(p => String(p.codigo) === String(codigo)) || producto || {};
+          const stockAntes = Number(prodActual.stock ?? 0);
+          const dNum = Number(delta || 0);
+          if (Math.abs(dNum) > 0.0001) {
+            window.spRegistrarAlertaAdmin(
+              'alertaModificarStock',
+              `Modificación de stock: ${prodActual.desc || prodActual.descripcion || codigo}`,
+              `Código: ${codigo} · Stock anterior: ${stockAntes} → Stock nuevo: ${+(stockAntes + dNum).toFixed(3)} (${dNum > 0 ? '+' : ''}${dNum})`,
+              {},
+              spCajeroActual
+            );
+            window._spUltimaAuditoriaDirectaTs = Date.now();
+          }
+        }
+      } catch (_) {}
+      if(!spSyncActivo())return null;
+      let ultimoError = null;
+      for (let intento = 0; intento < 4; intento++) {
+        if (intento > 0) {
+          await new Promise(res => setTimeout(res, 120 * intento));
+          if (typeof spSyncCargar === 'function') {
+            try { await spSyncCargar(); } catch (_) {}
+          }
+        }
+        const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];
+        const i=lista.findIndex(p=>String(p.codigo)===String(codigo));
+        if(i<0)throw new Error('Producto no encontrado en catálogo compartido.');
+        const baseProd = lista[i];
+        const prodSinStock = { ...(producto || {}) };
+        delete prodSinStock.stock;
+        lista[i]={...baseProd,...prodSinStock,stock:Math.max(0,+(Number(baseProd.stock||0)+Number(delta||0)).toFixed(3))};
+        payload[SP_KEYS.PRODUCTOS]=lista;
+        try {
+          const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+        } catch (err) {
+          ultimoError = err;
+          if (!spSyncEsWifiLocal() || intento === 3) throw err;
+        }
+      }
+      throw ultimoError;
     }
     async function spSyncAjustarStockRPC(codigo,delta,producto,eventId){return spSyncReponerStock(codigo,delta,producto,eventId);}
     async function spSyncAgregarProductoRPC(producto){
-      if(!spSyncActivo())return null;const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];
-      if(lista.some(p=>String(p.codigo)===String(producto.codigo)))throw new Error('Ya existe ese código en el catálogo compartido.');
-      lista.push({...producto});payload[SP_KEYS.PRODUCTOS]=lista;spSyncQuitarEliminado(producto.codigo);payload.sp_productos_eliminados=spSyncObtenerEliminados();
-      const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+      if(!spSyncActivo())return null;
+      let ultimoError = null;
+      for (let intento = 0; intento < 4; intento++) {
+        if (intento > 0 && typeof spSyncCargar === 'function') {
+          try { await spSyncCargar(); } catch (_) {}
+        }
+        const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];
+        if(lista.some(p=>String(p.codigo)===String(producto.codigo)))throw new Error('Ya existe ese código en el catálogo compartido.');
+        lista.push({...producto});payload[SP_KEYS.PRODUCTOS]=lista;spSyncQuitarEliminado(producto.codigo);payload.sp_productos_eliminados=spSyncObtenerEliminados();
+        try {
+          const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+        } catch (err) {
+          ultimoError = err;
+          if (!spSyncEsWifiLocal() || intento === 3) throw err;
+        }
+      }
+      throw ultimoError;
     }
     async function spSyncEditarProductoRPC(codigo,producto){
-      if(!spSyncActivo())return null;const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];const i=lista.findIndex(p=>String(p.codigo)===String(codigo));
-      if(i<0)throw new Error('Producto no encontrado en catálogo compartido.');lista[i]={...lista[i],...producto};payload[SP_KEYS.PRODUCTOS]=lista;
-      const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+      if (spSyncActivo() && spSyncEsWifiLocal()) { await spWifiGuardarProductoDirecto(codigo, producto, null); return spSyncPayloadLocal(); }
+      if(!spSyncActivo())return null;
+      let ultimoError = null;
+      for (let intento = 0; intento < 4; intento++) {
+        if (intento > 0 && typeof spSyncCargar === 'function') {
+          try { await spSyncCargar(); } catch (_) {}
+        }
+        const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];const i=lista.findIndex(p=>String(p.codigo)===String(codigo));
+        if(i<0)throw new Error('Producto no encontrado en catálogo compartido.');lista[i]={...lista[i],...producto};payload[SP_KEYS.PRODUCTOS]=lista;
+        try {
+          const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+        } catch (err) {
+          ultimoError = err;
+          if (!spSyncEsWifiLocal() || intento === 3) throw err;
+        }
+      }
+      throw ultimoError;
     }
     async function spSyncCambiarCodigoProductoRPC(codigoAnterior,producto,deltaStock){
       if(!spSyncActivo())return null;const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.PRODUCTOS]||[];const i=lista.findIndex(p=>String(p.codigo)===String(codigoAnterior));
@@ -3008,8 +3593,28 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
     async function spSyncEliminarProductoRPC(codigo){
       if(!spSyncActivo())return null;
-      const payload=spSyncPayloadLocal();payload[SP_KEYS.PRODUCTOS]=(payload[SP_KEYS.PRODUCTOS]||[]).filter(p=>String(p.codigo)!==String(codigo));spSyncRegistrarEliminado(codigo);payload.sp_productos_eliminados=spSyncObtenerEliminados();
-      const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;
+      spSyncRegistrarEliminado(codigo);
+      for (let intento = 0; intento < 3; intento++) {
+        if (intento > 0 && typeof spSyncCargar === 'function') {
+          try { await spSyncCargar(); } catch (_) {}
+        }
+        const payload = spSyncPayloadLocal();
+        payload[SP_KEYS.PRODUCTOS] = (payload[SP_KEYS.PRODUCTOS] || []).filter(p => String(p.codigo) !== String(codigo));
+        payload.sp_productos_eliminados = spSyncObtenerEliminados();
+        try {
+          const r = await spSyncGuardarRemoto(payload);
+          spSyncAplicar(r);
+          return r;
+        } catch (err) {
+          const msg = String(err && err.message ? err.message : err || '');
+          if (intento < 2 && /volvi[óo] a modificar|conflicto|versi[óo]n/i.test(msg)) {
+            await new Promise(res => setTimeout(res, 180));
+            continue;
+          }
+          throw err;
+        }
+      }
+      return null;
     }
     async function spSyncEliminarClienteRPC(id){if(!spSyncActivo())return null;const payload=spSyncPayloadLocal();payload[SP_KEYS.CLIENTES]=(payload[SP_KEYS.CLIENTES]||[]).filter(c=>String(c.id)!==String(id));spSyncRegistrarClienteEliminado(id);payload.sp_clientes_eliminados=spSyncObtenerClientesEliminados();const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;}
     async function spSyncEditarClienteRPC(id,cambios){if(!spSyncActivo())return null;const payload=spSyncPayloadLocal(),lista=payload[SP_KEYS.CLIENTES]||[],i=lista.findIndex(c=>String(c.id)===String(id));if(i<0)throw new Error('Cliente no encontrado.');lista[i]={...lista[i],...(cambios||{})};payload[SP_KEYS.CLIENTES]=lista;const r=await spSyncGuardarRemoto(payload);spSyncAplicar(r);return r;}
@@ -3030,6 +3635,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       return {payload:res.payload,venta:res.venta,duplicada:!!res.duplicada};
     }
     function spSyncAplicar(payload) {
+      spSincronizarAlertasAdminDesdePayload(payload);
       if (!payload || typeof payload !== 'object') return;
       // Cuando llega una marca global nueva, limpiar cachés operativas que no
       // forman parte del payload principal. Así una PC desconectada no vuelve a
@@ -3062,8 +3668,35 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       localStorage.setItem(SP_SYNC_CLIENTES_ELIMINADOS_KEY, JSON.stringify(clientesBorrados));
       if (Array.isArray(payload.sp_reporte_mensual_cajeros_excluidos)) localStorage.setItem('sp_reporte_mensual_cajeros_excluidos', JSON.stringify(payload.sp_reporte_mensual_cajeros_excluidos));
       if (Array.isArray(payload.sp_multicaja_equipos) && payload.sp_multicaja_equipos.length) localStorage.setItem('sp_multicaja_equipos', JSON.stringify(Array.from(new Set(payload.sp_multicaja_equipos.map(String)))));
-      SP_SYNC_KEYS.forEach(k => { if (Object.prototype.hasOwnProperty.call(payload, k) && (Array.isArray(payload[k]) || ((k === SP_KEYS.CAJA || SP_DATOS_NEGOCIO_OBJETO_KEYS.includes(k)) && payload[k] && typeof payload[k] === 'object' && !Array.isArray(payload[k])))) {
+      try {
+        const prevPend = (JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || []).filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spSincronizarAlertasAdminDesdePayload === 'function') spSincronizarAlertasAdminDesdePayload(payload);
+        const postLista = JSON.parse(localStorage.getItem('sp_admin_alertas_auditoria_v1') || '[]') || [];
+        const postPend = postLista.filter(a => a && a.estado === 'PENDIENTE').length;
+        if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+
+        if (postPend > prevPend && typeof spEsAdministrador === 'function' && spEsAdministrador()) {
+          const ultima = postLista.find(a => a && a.estado === 'PENDIENTE');
+          if (ultima && typeof spNotificar === 'function') {
+            spNotificar('⚠️ Alerta de ' + (ultima.cajero || 'Cajero') + ': ' + (ultima.titulo || ''), 'warning');
+          }
+        }
+      } catch (_) {}
+      SP_SYNC_KEYS.forEach(k => { if (k === 'sp_admin_alertas_auditoria_v1' || k === 'sp_admin_alertas_resueltas_v1') return; if (Object.prototype.hasOwnProperty.call(payload, k) && (Array.isArray(payload[k]) || ((k === SP_KEYS.CAJA || SP_DATOS_NEGOCIO_OBJETO_KEYS.includes(k)) && payload[k] && typeof payload[k] === 'object' && !Array.isArray(payload[k])))) {
         let valor = payload[k];
+        /* FUSION_LOCAL_CONSUMOS_REMOTOS */
+        if ((k === 'sp_perdidas_mercaderia_v1' || k === 'sp_abonos_consumo_usuarios_v1') && Array.isArray(valor)) {
+          try {
+            const locArr = JSON.parse(localStorage.getItem(k) || '[]');
+            if (Array.isArray(locArr) && locArr.length > 0) {
+              const mapL = new Map();
+              const kFn = (x, i) => String((x && (x.id || x.syncId)) || ((x && x.fecha || '') + '|' + (x && (x.cajero || x.usuario) || '') + '|' + (x && (x.producto || x.nota) || '') + '|' + (x && (x.costo || x.monto) || '') ));
+              locArr.forEach((it, i) => { if (it) mapL.set(kFn(it, i), it); });
+              valor.forEach((it, i) => { if (it) mapL.set(kFn(it, i), it); });
+              valor = Array.from(mapL.values());
+            }
+          } catch (_) {}
+        }
         // MULTICAJA: preservar la marca A GRANEL local cuando el payload remoto no la incluye.
         if (k===SP_KEYS.PRODUCTOS && Array.isArray(valor)) {
           // Algunos RPC/versiones antiguas de Supabase devuelven productos sin
@@ -3088,6 +3721,40 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           valor=valor.filter(p=>!eliminados.includes(String(p.codigo)));
         }
         if (k===SP_KEYS.CLIENTES && Array.isArray(valor)) valor=valor.filter(c=>!clientesBorrados.includes(String(c.id)));
+        if (k===SP_KEYS.USUARIOS && Array.isArray(valor) && valor.length) {
+          const localesUsr = (() => { try { const a = JSON.parse(localStorage.getItem(SP_KEYS.USUARIOS) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } })();
+          const pendUsr = typeof spObtenerUsuariosOffline === 'function' ? spObtenerUsuariosOffline() : [];
+          const combinados = valor.slice();
+          let hayNuevosLocales = false;
+          [...localesUsr, ...pendUsr].forEach(ul => {
+            if (!ul || !ul.usuario) return;
+            const idx = combinados.findIndex(ur => ur && String(ur.usuario || '').toLowerCase() === String(ul.usuario).toLowerCase());
+            if (idx < 0) { combinados.push(ul); hayNuevosLocales = true; }
+            else if (pendUsr.some(p => String(p.usuario || '').toLowerCase() === String(ul.usuario).toLowerCase())) { combinados[idx] = { ...combinados[idx], ...ul }; hayNuevosLocales = true; }
+          });
+          localStorage.setItem(SP_KEYS.USUARIOS, JSON.stringify(combinados));
+          valor = combinados;
+          if (hayNuevosLocales && typeof spSyncSincronizarUsuariosPendientes === 'function') {
+            setTimeout(() => spSyncSincronizarUsuariosPendientes(), 150);
+          }
+        }
+        if (k===SP_KEYS.USUARIOS && Array.isArray(valor) && valor.length) {
+          const localesUsr = (() => { try { const a = JSON.parse(localStorage.getItem(SP_KEYS.USUARIOS) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } })();
+          const pendUsr = typeof spObtenerUsuariosOffline === 'function' ? spObtenerUsuariosOffline() : [];
+          const combinados = valor.slice();
+          let hayNuevosLocales = false;
+          [...localesUsr, ...pendUsr].forEach(ul => {
+            if (!ul || !ul.usuario) return;
+            const idx = combinados.findIndex(ur => ur && String(ur.usuario || '').toLowerCase() === String(ul.usuario).toLowerCase());
+            if (idx < 0) { combinados.push(ul); hayNuevosLocales = true; }
+            else if (pendUsr.some(p => String(p.usuario || '').toLowerCase() === String(ul.usuario).toLowerCase())) { combinados[idx] = { ...combinados[idx], ...ul }; hayNuevosLocales = true; }
+          });
+          localStorage.setItem(SP_KEYS.USUARIOS, JSON.stringify(combinados));
+          valor = combinados;
+          if (hayNuevosLocales && typeof spSyncSincronizarUsuariosPendientes === 'function') {
+            setTimeout(() => spSyncSincronizarUsuariosPendientes(), 150);
+          }
+        }
         if (k===SP_KEYS.VENTAS && Array.isArray(valor)) {
           // La nube manda sobre el estado y los datos mutables de cada venta.
           // Se identifica primero por syncId (estable entre dispositivos) y luego por id.
@@ -3188,7 +3855,16 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         }
         localStorage.setItem(k, JSON.stringify(valor));
       }});
-      try { if (typeof spRenderProductos === 'function') spRenderProductos(); if (typeof spRenderClientes === 'function') spRenderClientes(); if (typeof spRenderCarrito === 'function') spRenderCarrito(); if (typeof spRenderHistorial === 'function') spRenderHistorial(); if (typeof spRenderCorte === 'function') spRenderCorte(); } catch (e) { console.warn('Render luego de sincronizar:', e); }
+      try {
+        if (typeof spActualizarListaLogin === 'function') spActualizarListaLogin(); const _mUsr = document.getElementById('modal-usuarios'); if (typeof spRenderAdministracionUsuarios === 'function' && (!_mUsr || _mUsr.style.display === 'none')) spRenderAdministracionUsuarios();
+        const vistaActiva = document.querySelector('.vista-activa, .seccion-activa, [data-vista-activa="1"]');
+        const idVista = vistaActiva ? String(vistaActiva.id || '') : '';
+        if (typeof spRenderCarrito === 'function') spRenderCarrito();
+        if ((!idVista || idVista.includes('productos') || idVista.includes('inventario')) && typeof spRenderProductos === 'function') spRenderProductos();
+        if (idVista.includes('clientes') && typeof spRenderClientes === 'function') spRenderClientes();
+        if (idVista.includes('historial') && typeof spRenderHistorial === 'function') spRenderHistorial();
+        if (idVista.includes('corte') && typeof spRenderCorte === 'function') spRenderCorte();
+      } catch (e) { console.warn('Render luego de sincronizar:', e); }
     }
     async function spOfflineSincronizarVentasPendientes(){
       if(!spSyncActivo()||(!navigator.onLine&&!spSyncEsWifiLocal())||spSyncEnCurso)return false;const cola=spOfflineObtenerPendientes();if(!cola.length)return true;spSyncEnCurso=true;
@@ -3204,7 +3880,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       try {
         const remoto = await spSyncLeerRemoto();
         if (remoto && remoto.payload) {
-          spSyncAplicar(remoto.payload); spSyncUltimaVersion=Number(remoto.version)||Date.parse(remoto.updated_at)||0; spSyncUltimoPayload=spSyncRemotoTexto(remoto.payload);
+          spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local'); spSyncUltimaVersion=Number(remoto.version)||Date.parse(remoto.updated_at)||0; spSyncUltimoPayload=spSyncRemotoTexto(remoto.payload);
           if(!spModoVisorActivo()){try{await spSyncGuardarRemoto(spSyncPayloadLocal());}catch(metaError){console.warn('No se pudieron actualizar metadatos de cuenta:',metaError);}}
           spSyncStatus((spModoVisorActivo()?'Modo visor · ':'Sincronizado · ')+new Date(remoto.updated_at).toLocaleTimeString(),'ok');
         } else { if(spModoVisorActivo()){spSyncStatus('Modo visor · todavía no hay datos en la nube','error');return;} await spSyncGuardarRemoto(spSyncPayloadLocal());spSyncStatus('Este equipo inicializó los datos compartidos','ok'); }
@@ -3230,8 +3906,15 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
     async function spSyncConsultarCambios() {
       if (spSyncEstaCongelado()) return;
-      if (spOfflineObtenerPendientes().length) return;
-      if (!spSyncActivo() || !spCajeroActual || (!navigator.onLine && !spSyncEsWifiLocal()) || spSyncEnCurso) return;
+      if (spOfflineObtenerPendientes().length) {
+        const okV = await spOfflineSincronizarVentasPendientes();
+        if (!okV) return;
+      }
+      if (typeof spOfflineObtenerTurnosPendientes === 'function' && spOfflineObtenerTurnosPendientes().length) {
+        const okT = await spOfflineSincronizarTurnosPendientes();
+        if (!okT) return;
+      }
+      if (!spSyncActivo() || (!spCajeroActual && !spSyncEsWifiLocal()) || (!navigator.onLine && !spSyncEsWifiLocal()) || spSyncEnCurso) return;
       spSyncEnCurso = true;
       try {
         // Primero consulta solo la version. Si no hubo cambios, evita traer el payload completo.
@@ -3263,7 +3946,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (!remoto || !remoto.payload) { spActualizarBotonMulticaja('aviso'); return; }
         const local = spSyncLocalTexto();
         const remotoTexto = spSyncRemotoTexto(remoto.payload);
-        if(spModoVisorActivo()){if(version>spSyncUltimaVersion&&remotoTexto!==spSyncLocalTexto()){spSyncAplicar(remoto.payload);spSyncUltimaVersion=version;spSyncUltimoPayload=remotoTexto;spSyncStatus('Modo visor · actualizado desde la nube · '+new Date(remoto.updated_at).toLocaleTimeString(),'ok');}return;}
+        if(spModoVisorActivo()){if(version>spSyncUltimaVersion&&remotoTexto!==spSyncLocalTexto()){spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local');spSyncUltimaVersion=version;spSyncUltimoPayload=remotoTexto;spSyncStatus('Modo visor · actualizado desde la nube · '+new Date(remoto.updated_at).toLocaleTimeString(),'ok');}return;}
         if (version > spSyncUltimaVersion) {
           if(remotoTexto===local){spSyncUltimaVersion=version;spSyncUltimoPayload=remotoTexto;return;}
           const base=spSyncUltimoPayload?JSON.parse(spSyncUltimoPayload):null;
@@ -3277,7 +3960,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             catch(err){console.warn('Merge multicaja pendiente:',err);spSyncStatus('Cambios locales pendientes de reconciliar · '+err.message,'error');}
             return;
           }
-          spSyncAplicar(remoto.payload); spSyncUltimaVersion=version;spSyncUltimoPayload=remotoTexto;
+          spSyncAplicar(remoto.payload); localStorage.setItem(SP_SYNC_ACTIVO_KEY,'1'); localStorage.setItem(SP_SYNC_MODO_KEY,'wifi_local'); spSyncUltimaVersion=version;spSyncUltimoPayload=remotoTexto;
           spSyncStatus('Actualizado desde otra computadora · '+new Date().toLocaleTimeString(),'ok');
         }
       } catch (e) { console.warn('Consulta sincronización:', e); spActualizarBotonMulticaja('aviso'); spSyncStatus('Reintentando sincronización…', 'error'); }
@@ -3304,7 +3987,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         return;
       }
       if (spSyncPolling) clearInterval(spSyncPolling);
-      spSyncPolling = setInterval(spSyncConsultarCambios, 5000);
+      spSyncPolling = setInterval(spSyncConsultarCambios, spSyncEsWifiLocal() ? 1000 : 3000);
     }
     window.addEventListener('online', () => { if (spSyncActivo() && !spSyncEsWifiLocal()) spActualizarBotonMulticaja('aviso'); if (spSyncActivo() && spCajeroActual) spSyncInicial(); });
     window.addEventListener('offline', () => { if(spSyncEsWifiLocal()){spSyncStatus('WI-FI LOCAL · sin internet, red local disponible','ok');return;} spActualizarBotonMulticaja('aviso'); spSyncStatus('Sin internet · datos locales', 'error'); });
@@ -3312,12 +3995,15 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
 
     const SP_GRUPOS_PERMISOS = {
       'Ventas': {
-        ventas: 'Cobrar un ticket', productoComun: 'Utilizar Producto Común',
+        ventas: 'Cobrar un ticket', quitarItemTicket: 'Eliminar o cancelar artículos del ticket', productoComun: 'Utilizar Producto Común',
         registrarEntradas: 'Registrar Entradas', registrarSalidas: 'Registrar Salidas',
-        descuentos: 'Aplicar Precio de Mayoreo y Descuentos', historial: 'Revisar el historial de Ventas',
-        devoluciones: 'Devolver ventas', abonarClientes: 'Cobrar a crédito',
+        descuentos: 'Aplicar precios de mayoreo',
+        aplicarPromos: 'Aplicar precios de promoción', historial: 'Revisar el historial de Ventas',
+        devoluciones: 'Devolver ventas', abonarClientes: 'Registrar pagos / abonos de clientes',
         permitirVentaNocturna: 'Permitir Venta Nocturna',
-        permitirCreditoFiado: 'Permitir cobrar a Crédito / Fiado'
+        permitirCreditoFiado: 'Permitir cobrar a Crédito / Fiado',
+        descuentoProducto: 'Aplicar descuento a un producto',
+        descuentoGlobal: 'Aplicar descuento global'
       },
       'Productos': {
         agregarProductos: 'Crear productos', editarProductos: 'Modificar productos',
@@ -3329,19 +4015,38 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         ajustarInventario: 'Ajustar el inventario', movimientosInventario: 'Ver movimiento de inventarios'
       },
       'Clientes': {
-        clientes: 'Administrar crédito de clientes', registrarClientes: 'Crear, modificar o eliminar'
+        clientes: 'Administrar crédito de clientes',
+        registrarClientes: 'Crear clientes',
+        editarClientes: 'Modificar clientes',
+        eliminarClientes: 'Eliminar clientes'
       },
       'Otros': {
         cambiarConfiguracion: 'Cambiar la configuración', caja: 'Realizar el corte del día',
         gananciaDia: 'Ver Ganancia del día', movimientosCaja: 'Registrar entradas y salidas de caja',
         imprimirCorte: 'Imprimir corte de caja', respaldo: 'Descargar respaldo', usuarios: 'Administrar usuarios',
         reporteMensualGanancias: 'Ver Reporte Mensual de Ganancias',
+        reporteMensualTodosCajeros: 'Ver Reporte Mensual de TODOS los cajeros',
         ocultarEsperadoCaja: 'Ocultar efectivo esperado en caja (corte ciego)',
-        ocultarTicketCorte: 'Ocultar ticket de corte al cerrar caja'
+        ocultarTicketCorte: 'Ocultar ticket de corte al cerrar caja',
+        ocultarVentaCompletada: 'Ocultar cartel de venta completada al cobrar',
+        ocultarComprobanteFiscal: 'Ocultar comprobante fiscal autorizado al cobrar'
+      },
+      'Alertas al Administrador': {
+        alertaCambioPrecio: 'Avisar si cambia precio de un producto',
+        alertaEliminarProducto: 'Avisar si elimina un producto (Inventario)',
+        alertaEliminarProductoVenta: 'Avisar si elimina un producto (Ventas)',
+        alertaModificarStock: 'Avisar si modifica el stock',
+        alertaDescuentoProducto: 'Avisar si hace descuento a un producto',
+        alertaDescuentoGlobal: 'Avisar si hace descuento global',
+        alertaEntradaEfectivo: 'Avisar si usa F7 (Entrada de efectivo)',
+        alertaSalidaEfectivo: 'Avisar si usa F8 (Salida de efectivo)',
+        pedirTarjetaMayoreo: 'Pedir tarjeta Admin al llegar a precio mayoreo',
+        pedirTarjetaPromo: 'Pedir tarjeta Admin al llegar a promoción',
+        alertaAbonoCliente: 'Avisar si un cliente a crédito realiza un pago / abono'
       }
     };
     window.spAbrirReporteMensualGanancias = function () {
-      if (!spTienePermiso('reporteMensualGanancias')) return false;
+      if (!spTienePermiso('reporteMensualGanancias', false) && !spTienePermiso('reporteMensualTodosCajeros', false) && !spTienePermiso('reporteMensualGanancias', true)) return false;
       const d = document.querySelector('#tab-corte details.monthly-report-details');
       if (d) {
         d.open = true;
@@ -3352,7 +4057,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     document.addEventListener('toggle', function (e) {
       const d = e.target;
       if (d && d.matches && d.matches('details.monthly-report-details') && d.open) {
-        if (!spTienePermiso('reporteMensualGanancias')) {
+        if (!spTienePermiso('reporteMensualGanancias', false) && !spTienePermiso('reporteMensualTodosCajeros', false) && !spTienePermiso('reporteMensualGanancias', true)) {
           d.open = false;
         }
       }
@@ -3364,74 +4069,44 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       // y también para usuarios antiguos que todavía no tengan estos campos guardados.
       permisos.permitirVentaNocturna = true;
       permisos.permitirCreditoFiado = true;
+      permisos.alertaCambioPrecio = true;
+      permisos.alertaEliminarProducto = true;
+      permisos.alertaEliminarProductoVenta = true;
+      permisos.alertaModificarStock = true;
+      permisos.alertaDescuentoProducto = true;
+      permisos.alertaDescuentoGlobal = true;
+      permisos.alertaEntradaEfectivo = true;
+      permisos.alertaSalidaEfectivo = true;
       return permisos;
     };
-    // Normaliza identificadores para que el permiso no dependa de mayúsculas,
-    // espacios accidentales ni diferencias Unicode en el nombre del cajero.
-    function spNormalizarUsuarioPermisos(valor) {
-      return String(valor == null ? '' : valor).trim()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .toLocaleLowerCase('es-AR');
-    }
-    function spListaUsuariosSegura() {
-      const lista = spGet(SP_KEYS.USUARIOS);
-      return Array.isArray(lista) ? lista.filter(u => u && typeof u === 'object') : [];
-    }
-    function spBuscarUsuarioPermisos(nombre) {
-      const buscado = spNormalizarUsuarioPermisos(nombre);
-      if (!buscado) return null;
-      return spListaUsuariosSegura().find(u =>
-        spNormalizarUsuarioPermisos(u.usuario) === buscado
-      ) || null;
-    }
-    function spEsCuentaAdministrador(u) {
-      if (!u || typeof u !== 'object') return false;
-      const usuario = String(u.usuario || '').trim();
-      return u.esAdminPrincipal === true ||
-        /^administrador\d*$/i.test(usuario) ||
-        spNormalizarUsuarioPermisos(usuario) === 'administrador';
-    }
+    function spEsCuentaAdministrador(u) { if (!u || typeof u !== 'object') return false; const nom = String(u.usuario || '').trim(); return !!(u.esAdminPrincipal === true || u.esAdmin === true || String(u.rol || '').toLowerCase() === 'admin' || /^administrador\d*$/i.test(nom)); }
     function spEsAdministrador() {
       if (!spCajeroActual) return false;
-      return spEsCuentaAdministrador(spBuscarUsuarioPermisos(spCajeroActual));
+      const actual = spGet(SP_KEYS.USUARIOS).find(x => String(x.usuario).toLowerCase() === String(spCajeroActual).toLowerCase());
+      return spEsCuentaAdministrador(actual);
     }
     function spPermisosUsuario(u) {
-      if (spEsCuentaAdministrador(u)) {
-        const p = Object.fromEntries(Object.keys(SP_PERMISOS).map(k => [k, true]));
-        // Estas opciones son restricciones de privacidad, no permisos de acceso.
-        p.ocultarEsperadoCaja = false;
-        p.ocultarTicketCorte = false;
-        return p;
-      }
-      const permisos = spPermisosBasicos();
-      if (u && u.permisos && typeof u.permisos === 'object') {
-        Object.keys(SP_PERMISOS).forEach(k => {
-          const valor = u.permisos[k];
-          permisos[k] = valor === true || valor === 1 ||
-            (typeof valor === 'string' && ['true', '1', 'si', 'sí'].includes(valor.trim().toLowerCase()));
-        });
-      }
+      if (spEsCuentaAdministrador(u)) { const p = Object.fromEntries(Object.keys(SP_PERMISOS).map(k => [k,true])); p.ocultarEsperadoCaja = false; p.ocultarTicketCorte = false; p.ocultarVentaCompletada = false; p.ocultarComprobanteFiscal = false; return p; }
+      if (!u) return spPermisosBasicos();
+      const permisos = Object.assign(spPermisosBasicos(), u.permisos || {});
       // Todo cajero puede acceder a su propia caja y realizar su corte.
-      // Esto no habilita funciones administrativas ni modifica otras cajas.
-      permisos.caja = true;
+      // Este permiso no habilita funciones administrativas ni modifica otras cajas.
       return permisos;
     }
-    function spTienePermiso(permiso, avisar=true) {
-      const cajero = spNormalizarUsuarioPermisos(spCajeroActual);
-      if (!cajero) return false;
-      const usuario = spBuscarUsuarioPermisos(spCajeroActual);
-      const clavePermiso = String(permiso || '').trim();
-      const permisos = spPermisosUsuario(usuario);
-      const permitido = Object.prototype.hasOwnProperty.call(SP_PERMISOS, clavePermiso) &&
-        permisos[clavePermiso] === true;
+    function spTienePermiso(permiso, avisar=true, onAutorizado=null) {
+      if (!spCajeroActual || /^administrador\d*$/i.test(String(spCajeroActual).trim())) return true;
+      const u = spGet(SP_KEYS.USUARIOS).find(x => x.usuario.toLowerCase() === spCajeroActual.toLowerCase());
+      if (!u) return true;
+      const permitido = (typeof spEsCuentaAdministrador === 'function' && spEsCuentaAdministrador(u)) || !!spPermisosUsuario(u)[permiso];
       if (!permitido && avisar) {
-        console.warn('[Sistemas Pala] Permiso denegado:', {
-          cajero: String(spCajeroActual),
-          usuarioEncontrado: !!usuario,
-          permisoSolicitado: clavePermiso,
-          valorGuardado: usuario && usuario.permisos ? usuario.permisos[clavePermiso] : undefined
-        });
-        alert('No tienes permiso para realizar esta acción. Solicita autorización al administrador.');
+        if (typeof window.spSolicitarAutorizacionAdminBarcode === 'function') {
+          const nombrePermiso = (typeof SP_PERMISOS !== 'undefined' && SP_PERMISOS[permiso]) ? SP_PERMISOS[permiso] : permiso;
+          window.spSolicitarAutorizacionAdminBarcode('Acción sin permiso del cajero: ' + nombrePermiso, function () {
+            if (typeof onAutorizado === 'function') onAutorizado();
+          });
+        } else {
+          alert('No tienes permiso para realizar esta acción. Solicita autorización al administrador.');
+        }
       }
       return permitido;
     }
@@ -3459,6 +4134,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       }
       return permitido;
     }
+    try { if (!localStorage.getItem('sp_sync_cfg_v1') && !localStorage.getItem('sp_wifi_local_cfg_v1')) { localStorage.setItem('sp_wifi_local_cfg_v1', JSON.stringify({ activo: true, rol: 'principal', puerto: 3000 })); } } catch (_) {}
     function spActualizarListaLogin() {
       const sel = document.getElementById('login-usuario');
       if (!sel) return;
@@ -3469,9 +4145,28 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           { usuario: 'Administrador', clave: '1234' }
         ];
         spSet(SP_KEYS.USUARIOS, usuarios);
+      try {
+        const uGuardado = usuarios.find(u => u && String(u.usuario || '').toLowerCase() === String(usuario || '').toLowerCase());
+        if (uGuardado && typeof spEncolarUsuarioOffline === 'function') spEncolarUsuarioOffline(uGuardado);
+      } catch (_) {}
+      if (typeof window.spPublicarAdminConfigLocal === 'function') window.spPublicarAdminConfigLocal();
+      const _baseWifiUsr = String(typeof spWifiLocalBaseUrl === 'function' ? spWifiLocalBaseUrl() : (localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '')).trim().replace(/\/+$/, '');
+      if (_baseWifiUsr) {
+        fetch(_baseWifiUsr + '/api/sync/admin-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuarios })
+        }).catch(() => {});
       }
-      usuarios = usuarios.filter(u => u && typeof u === 'object' && String(u.usuario || '').trim());
-      sel.innerHTML = '<option value="">Seleccionar usuario...</option>' + usuarios.map(u => `<option value="${String(u.usuario).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}">${String(u.usuario)}</option>`).join('');
+      if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') {
+        setTimeout(() => {
+          spSyncGuardarRemoto(spSyncPayloadLocal(), true)
+            .then(() => { if (typeof spLimpiarUsuariosOffline === 'function') spLimpiarUsuariosOffline(); })
+            .catch(() => {});
+        }, 80);
+      }
+      }
+      sel.innerHTML = '<option value="">Seleccionar usuario...</option>' + usuarios.map(u => `<option value="${String(u.usuario).replace(/&/g,'&').replace(/"/g,'&quot;')}">${u.usuario}</option>`).join('');
       if (usuarios.some(u => u.usuario === actual)) sel.value = actual;
     }
     function spAbrirUsuarios() {
@@ -3480,7 +4175,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       document.getElementById('modal-usuarios').classList.add('show');
     }
     function spRenderAdministracionUsuarios() {
-      const usuarios = spGet(SP_KEYS.USUARIOS);
+      let usuarios = spGet(SP_KEYS.USUARIOS); try { if (usuarios.length <= 1 && typeof spSyncUltimoPayload === 'string' && spSyncUltimoPayload) { const p = JSON.parse(spSyncUltimoPayload); const rem = p && p[SP_KEYS.USUARIOS] ? (typeof p[SP_KEYS.USUARIOS] === 'string' ? JSON.parse(p[SP_KEYS.USUARIOS]) : p[SP_KEYS.USUARIOS]) : null; if (Array.isArray(rem) && rem.length > usuarios.length) { usuarios = rem; spSet(SP_KEYS.USUARIOS, rem); } } } catch (_) {}
       const sel = document.getElementById('admin-usuario-lista');
       sel.innerHTML = usuarios.map(u => `<option value="${String(u.usuario).replace(/&/g,'&').replace(/"/g,'&quot;')}">${u.usuario}</option>`).join('');
       if (usuarios.length) sel.value = usuarios[0].usuario;
@@ -3532,7 +4227,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
     function spCargarPermisosUsuario() {
       const nombre = document.getElementById('admin-usuario-lista').value;
-      const u = spBuscarUsuarioPermisos(nombre);
+      const u = spGet(SP_KEYS.USUARIOS).find(x => x.usuario === nombre);
       const esAdmin = spEsCuentaAdministrador(u);
       document.getElementById('titulo-editor-usuario').innerText = u ? 'MODIFICAR CAJERO' : 'NUEVO CAJERO';
       document.getElementById('nuevo-usuario').value = u ? u.usuario : '';
@@ -3610,6 +4305,26 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if (!confirm('¿Confirmas cambiar la contraseña del Administrador?')) return;
       admin.clave = nueva;
       spSet(SP_KEYS.USUARIOS, usuarios);
+      try {
+        const uGuardado = usuarios.find(u => u && String(u.usuario || '').toLowerCase() === String(usuario || '').toLowerCase());
+        if (uGuardado && typeof spEncolarUsuarioOffline === 'function') spEncolarUsuarioOffline(uGuardado);
+      } catch (_) {}
+      if (typeof window.spPublicarAdminConfigLocal === 'function') window.spPublicarAdminConfigLocal();
+      const _baseWifiUsr = String(typeof spWifiLocalBaseUrl === 'function' ? spWifiLocalBaseUrl() : (localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '')).trim().replace(/\/+$/, '');
+      if (_baseWifiUsr) {
+        fetch(_baseWifiUsr + '/api/sync/admin-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuarios })
+        }).catch(() => {});
+      }
+      if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') {
+        setTimeout(() => {
+          spSyncGuardarRemoto(spSyncPayloadLocal(), true)
+            .then(() => { if (typeof spLimpiarUsuariosOffline === 'function') spLimpiarUsuariosOffline(); })
+            .catch(() => {});
+        }, 80);
+      }
       document.getElementById('admin-clave-nueva').value = '';
       document.getElementById('admin-clave-confirmar').value = '';
       alert('La contraseña del Administrador se cambió correctamente. Usa la nueva contraseña en el próximo inicio de sesión.');
@@ -3625,7 +4340,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         (caja.turnoActivo && !caja.turnoActivo.cerrado && String(caja.turnoActivo.cajero).toLowerCase() === seleccionado.toLowerCase());
       if (tieneTurnoAbierto) { alert('No se puede eliminar este usuario porque todavía tiene un turno abierto. Inicia sesión con ese cajero y realiza el corte primero.'); return; }
       if (!confirm(`¿Eliminar definitivamente al usuario ${seleccionado}? Sus cortes y ventas anteriores se conservarán en el historial del Administrador.`)) return;
-      spSet(SP_KEYS.USUARIOS, spGet(SP_KEYS.USUARIOS).filter(u => String(u.usuario).toLowerCase() !== seleccionado.toLowerCase()));
+      spSet(SP_KEYS.USUARIOS, spGet(SP_KEYS.USUARIOS).filter(u => String(u.usuario).toLowerCase() !== seleccionado.toLowerCase())); if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') { setTimeout(() => { spSyncGuardarRemoto(spSyncPayloadLocal(), true).catch(() => {}); }, 80); }
       spActualizarListaLogin();
       spPrepararNuevoUsuario();
       spRenderAdministracionUsuarios();
@@ -3645,9 +4360,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const permisos = {};
       document.querySelectorAll('#lista-permisos input[data-permiso]').forEach(c => permisos[c.dataset.permiso] = c.checked);
       // El permiso de hacer el corte propio queda siempre activo para los cajeros.
-      permisos.caja = true;
       if (seleccionado) {
-        const idx = usuarios.findIndex(u => spNormalizarUsuarioPermisos(u && u.usuario) === spNormalizarUsuarioPermisos(seleccionado));
+        const idx = usuarios.findIndex(u => u.usuario === seleccionado);
         if (idx < 0) return;
         if (spEsCuentaAdministrador(usuarios[idx])) {
           if (usuarios.some((u,i) => i !== idx && String(u.usuario).toLowerCase() === usuario.toLowerCase())) { alert('Ese nombre de usuario ya existe.'); return; }
@@ -3656,7 +4370,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           usuarios[idx].permisos = Object.fromEntries(Object.keys(SP_PERMISOS).map(k => [k,true]));
           if (String(spCajeroActual).toLowerCase() === String(seleccionado).toLowerCase()) spCajeroActual = usuario;
         } else {
-          if (usuarios.some((u,i) => i !== idx && spNormalizarUsuarioPermisos(u && u.usuario) === spNormalizarUsuarioPermisos(usuario))) { alert('Ese nombre de usuario ya existe.'); return; }
+          if (usuarios.some((u,i) => i !== idx && u.usuario.toLowerCase() === usuario.toLowerCase())) { alert('Ese nombre de usuario ya existe.'); return; }
           usuarios[idx].usuario = usuario;
           usuarios[idx].nombreCompleto = nombreCompleto;
           if (clave) usuarios[idx].clave = clave;
@@ -3665,12 +4379,32 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         }
       } else {
         if (!clave) { alert('Ingresa una contraseña para el nuevo usuario.'); return; }
-        if (usuarios.some(u => spNormalizarUsuarioPermisos(u && u.usuario) === spNormalizarUsuarioPermisos(usuario))) { alert('Ese usuario ya existe.'); return; }
+        if (usuarios.some(u => u.usuario.toLowerCase() === usuario.toLowerCase())) { alert('Ese usuario ya existe.'); return; }
         // Los planes comerciales limitan comprobantes y productos, no la
         // cantidad de cajeros creados dentro de una misma instalación local.
         usuarios.push({ usuario, clave, nombreCompleto, permisos });
       }
       spSet(SP_KEYS.USUARIOS, usuarios);
+      try {
+        const uGuardado = usuarios.find(u => u && String(u.usuario || '').toLowerCase() === String(usuario || '').toLowerCase());
+        if (uGuardado && typeof spEncolarUsuarioOffline === 'function') spEncolarUsuarioOffline(uGuardado);
+      } catch (_) {}
+      if (typeof window.spPublicarAdminConfigLocal === 'function') window.spPublicarAdminConfigLocal();
+      const _baseWifiUsr = String(typeof spWifiLocalBaseUrl === 'function' ? spWifiLocalBaseUrl() : (localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '')).trim().replace(/\/+$/, '');
+      if (_baseWifiUsr) {
+        fetch(_baseWifiUsr + '/api/sync/admin-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuarios })
+        }).catch(() => {});
+      }
+      if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') {
+        setTimeout(() => {
+          spSyncGuardarRemoto(spSyncPayloadLocal(), true)
+            .then(() => { if (typeof spLimpiarUsuariosOffline === 'function') spLimpiarUsuariosOffline(); })
+            .catch(() => {});
+        }, 80);
+      }
       spActualizarListaLogin();
       if (spCajeroActual) {
         const usuarioActual = spGet(SP_KEYS.USUARIOS).find(x => String(x.usuario).toLowerCase() === String(spCajeroActual).toLowerCase());
@@ -3678,6 +4412,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         document.getElementById('lbl-cajero').innerText = `Cajero: ${nombreVisible}`;
       }
       spRenderAdministracionUsuarios();
+      if (typeof spAplicarPermisosInterfaz === 'function') spAplicarPermisosInterfaz();
       alert('Cajero y permisos guardados correctamente.');
     }
 
@@ -3723,6 +4458,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const usuario = document.getElementById('login-usuario').value.trim();
       const clave = document.getElementById('login-clave').value;
       const fondo = parseFloat(document.getElementById('login-fondo').value);
+      const fondoDigitalRaw = parseFloat(document.getElementById('login-fondo-digital')?.value || '0');
+      const fondoDigital = Number.isFinite(fondoDigitalRaw) && fondoDigitalRaw >= 0 ? +fondoDigitalRaw.toFixed(2) : 0;
       const encontrado = spGet(SP_KEYS.USUARIOS).find(u => String(u.usuario).toLowerCase() === usuario.toLowerCase());
       const claveValida = !!encontrado && (
         String(encontrado.clave ?? '') === clave ||
@@ -3782,6 +4519,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             usuario: spCajeroActual,
             corteAdministrador: true,
             fondoInicial: +(isNaN(fondo) ? 0 : fondo).toFixed(2),
+            fondoInicialDigital: fondoDigital,
             abiertoEn: ahoraAdmin.toLocaleString(),
             inicioTs: inicioAdminTs,
             cerrado: false
@@ -3804,6 +4542,9 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (!isNaN(fondo) && fondo > 0 && Number(turnoPrevio.fondoInicial || 0) === 0) {
           turnoPrevio.fondoInicial = +fondo.toFixed(2);
         }
+        if (fondoDigital > 0 && Number(turnoPrevio.fondoInicialDigital || 0) === 0) {
+          turnoPrevio.fondoInicialDigital = fondoDigital;
+        }
         caja.turnoActivo = turnoPrevio;
         caja.cerrada = false; if (typeof window.spReiniciarVentaPrevia === 'function') window.spReiniciarVentaPrevia();
         spSet(SP_KEYS.CAJA, caja);
@@ -3819,10 +4560,12 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           fechaISO: spFechaLocalISO(ahora),
           cajero: spCajeroActual,
           fondoInicial: +fondo.toFixed(2),
+          fondoInicialDigital: fondoDigital,
           abiertoEn: ahora.toLocaleString(),
           inicioTs: inicioAperturaTurnoTs,
           cerrado: false
         };
+        try { localStorage.setItem('sp_fondo_proximo_turno_digital', String(fondoDigital)); } catch (_) {}
         caja.turnoActivo = turno;
         caja.cerrada = false; if (typeof window.spReiniciarVentaPrevia === 'function') window.spReiniciarVentaPrevia();
         caja.turnos.push(turno);
@@ -3970,7 +4713,11 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       spAplicarRestriccionCreditoCobro();
       document.getElementById('btn-admin-usuarios').style.display = 'none';
       document.getElementById('login-clave').value = '';
-      document.getElementById('login-fondo').value = '0';
+      const _sugEf1 = Number(localStorage.getItem('sp_fondo_proximo_turno_efectivo') || 0);
+      const _sugDig1 = Number(localStorage.getItem('sp_fondo_proximo_turno_digital') || 0);
+      document.getElementById('login-fondo').value = _sugEf1 > 0 ? String(_sugEf1) : '0';
+      const _inDig1 = document.getElementById('login-fondo-digital');
+      if (_inDig1) _inDig1.value = _sugDig1 > 0 ? String(_sugDig1) : '0';
       // La clase compacta se reserva exclusivamente para el login al abrir la app.
       // Al cambiar de cajero, el acceso aparece centrado sobre la ventana maximizada.
       document.body.classList.remove('sp-electron-compact-access');
@@ -4019,7 +4766,11 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const clave = document.getElementById('login-clave');
       const fondo = document.getElementById('login-fondo');
       if (clave) clave.value = '';
-      if (fondo) fondo.value = '0';
+      const _sugEf2 = Number(localStorage.getItem('sp_fondo_proximo_turno_efectivo') || 0);
+      const _sugDig2 = Number(localStorage.getItem('sp_fondo_proximo_turno_digital') || 0);
+      if (fondo) fondo.value = _sugEf2 > 0 ? String(_sugEf2) : '0';
+      const _inDig2 = document.getElementById('login-fondo-digital');
+      if (_inDig2) _inDig2.value = _sugDig2 > 0 ? String(_sugDig2) : '0';
       const login = document.getElementById('pantalla-login');
       const registro = document.getElementById('sp-registro');
       const portada = document.getElementById('sp-portada');
@@ -4041,9 +4792,18 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         const tab = (m.match(/spCambiarTab\('([^']+)'/) || [])[1];
         if (tab && mapa[tab]) btn.style.display = spTienePermiso(mapa[tab], false) ? '' : 'none';
       });
+      const btnLateralCerrar = document.getElementById('sp-btn-cerrar-caja-lateral');
+      if (btnLateralCerrar) btnLateralCerrar.style.display = spTienePermiso('caja', false) ? 'flex' : 'none';
+      const tabCorte = document.getElementById('tab-corte');
+      if (tabCorte && !spTienePermiso('caja', false)) {
+        tabCorte.style.display = 'none';
+        if (tabCorte.classList.contains('active') || tabCorte.classList.contains('activo')) {
+          if (typeof spCambiarTab === 'function') spCambiarTab('ventas');
+        }
+      }
       document.querySelectorAll('#tab-productos .toolbar button').forEach(b => { if ((b.getAttribute('onclick')||'').includes('spGuardarProducto')) b.style.display = spTienePermiso('agregarProductos',false) || spTienePermiso('editarProductos',false) ? '' : 'none'; });
       const btnCliente = document.querySelector('#tab-clientes button[onclick*="spGuardarCliente"]');
-      if (btnCliente) btnCliente.style.display = spTienePermiso('registrarClientes',false) ? '' : 'none';
+      if (btnCliente) btnCliente.style.display = '';
       document.querySelectorAll('#tab-corte button').forEach(b => { const a=b.getAttribute('onclick')||''; if(a.includes('spRegistrarMovimientoCaja')) b.style.display=spTienePermiso('movimientosCaja',false)?'':'none'; if(a.includes('spImprimirCorteCompleto')) b.style.display=spTienePermiso('imprimirCorte',false)?'':'none'; if(a.includes('spExportarRespaldo') || b.id==='btn-restaurar-respaldo' || b.id==='btn-restaurar-supabase' || b.id==='btn-restaurar-protegido' || b.id==='btn-restaurar-stock-seguro' || b.id==='btn-reactivar-protegido') b.style.display=spTienePermiso('respaldo',false)?'':'none'; });
       spRenderProductos();
     spSincronizarDatalistDepartamentos();
@@ -4215,7 +4975,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         }
       }
       if (nombre === 'clientes') spRenderClientes();
-      if (nombre === 'corte') spRenderCorte();
+      if (nombre === 'corte') { spRenderCorte(); }
     }
 
     // Navegación global de selección del carrito F1.
@@ -4294,7 +5054,11 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if (e.key === 'F10') {
         e.preventDefault();
         e.stopPropagation();
-        spAbrirModalBuscar();
+        if (localStorage.getItem('sp_f10_modo_imagenes') === '1' && typeof window.spAbrirCatalogoImagenes === 'function') {
+          window.spAbrirCatalogoImagenes();
+        } else {
+          spAbrirModalBuscar();
+        }
         return;
       }
       // Navegación por teclado dentro de Buscar Producto.
@@ -4413,7 +5177,29 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         spAbrirEditorCantidadTicket(spItemSeleccionado);
         return;
       }
-      if (ventasActivas && !modalAbierto && !escribiendo && spItemSeleccionado >= 0 && spCarrito[spItemSeleccionado]) {
+      const _inpVf = document.getElementById('sp-vf-buscar');
+      const _enBuscadorVfVacio = _inpVf && document.activeElement === _inpVf && !String(_inpVf.value || '').trim();
+      if (ventasActivas && !modalAbierto && (!escribiendo || _enBuscadorVfVacio) && Array.isArray(spCarrito) && spCarrito.length > 0) {
+        if (window.codigoSeleccionadoCarritoFijo) {
+          const _idxAzul = spCarrito.findIndex(x => String(x && x.codigo || '') === String(window.codigoSeleccionadoCarritoFijo));
+          if (_idxAzul >= 0) spItemSeleccionado = _idxAzul;
+        }
+        if (spItemSeleccionado >= 0 && spCarrito[spItemSeleccionado]) {
+          if (e.key === '+' || e.key === 'Add' || (e.key === '=' && e.shiftKey)) {
+            e.preventDefault();
+            e.stopPropagation();
+            spCambiarCantidadSeleccionada(1);
+            return;
+          }
+          if (e.key === '-' || e.key === 'Subtract') {
+            e.preventDefault();
+            e.stopPropagation();
+            spCambiarCantidadSeleccionada(-1);
+            return;
+          }
+        }
+      }
+      if (false) {
         if (e.key === '+' || e.key === 'Add' || (e.key === '=' && e.shiftKey)) {
           e.preventDefault();
           spCambiarCantidadSeleccionada(1);
@@ -4881,6 +5667,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         spEditarCantidadGranelTicket(idx);
         return;
       }
+      if (document.body.classList.contains('sp-modo-vista-fotos') || window._spBloqModalCantidadHasta > Date.now()) return;
+      return; // Modal cantidad unidad desactivado
       spIndiceEditandoCantidadUnidad = idx;
       const modal = document.getElementById('modal-cantidad-unidad');
       const input = document.getElementById('sp-cantidad-input');
@@ -5096,9 +5884,13 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       spFinalizarCantidadGranel(null);
     }
 
-    function spAgregarArticuloComun() {
+    function spAgregarArticuloComun(autorizadoAdmin = false) {
       if (spVisorBloquearOperacion()) return;
       if (!spTienePermiso('ventas')) return;
+      if (!autorizadoAdmin && !spTienePermiso('productoComun', false)) {
+        spTienePermiso('productoComun', true, () => spAgregarArticuloComun(true));
+        return;
+      }
       let modal = document.getElementById('sp-modal-articulo-comun');
       if (!modal) {
         modal = document.createElement('div');
@@ -5134,9 +5926,13 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
     window.spAgregarArticuloComun = spAgregarArticuloComun;
 
-    function spAbrirModalDescuentoGlobal() {
+    function spAbrirModalDescuentoGlobal(autorizadoAdmin = false) {
       if (spVisorBloquearOperacion()) return;
       if (!spTienePermiso('ventas')) return;
+      if (!autorizadoAdmin && !spTienePermiso('descuentoGlobal', false)) {
+        spTienePermiso('descuentoGlobal', true, () => spAbrirModalDescuentoGlobal(true));
+        return;
+      }
       let modal = document.getElementById('sp-modal-descuento-global');
       if (!modal) {
         modal = document.createElement('div');
@@ -5179,6 +5975,17 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           spCarrito = spCarrito.filter(i=>!i.esDescuentoGlobal);
           const importe = Number((-descuento).toFixed(2));
           spCarrito.push({codigo:'COMUN',desc:'🏷️ Descuento global aplicado',precio:importe,precioRegular:0,precioAplicado:importe,precioLista:0,precioNormal:0,ahorro:0,ahorroItem:0,tienePromo:false,origenPrecio:'manual',tipoBeneficio:'DESCUENTO GLOBAL',cantidad:1,subtotal:importe,importe,stock:999,costoUnitario:0,esDescuentoGlobal:true,modoDescuento:modo,valorDescuento:Number(input.value)||0});
+          try {
+            if (typeof window.spRegistrarAlertaAdmin === 'function') {
+              window.spRegistrarAlertaAdmin(
+                'alertaDescuentoGlobal',
+                'Descuento global aplicado en carrito',
+                `Descuento: $${Math.abs(importe).toFixed(2)}${modo === 'porcentaje' ? ' (' + (Number(input.value)||0) + '%)' : ''} · Total base ticket: $${base.toFixed(2)}`,
+                {},
+                spCajeroActual
+              );
+            }
+          } catch (_) {}
           spItemSeleccionado = spCarrito.length-1; cerrar(); spRenderCarrito();
         };
         modal.querySelector('#sp-descuento-aplicar').addEventListener('click',aplicar);
@@ -5367,7 +6174,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       b.style.setProperty('padding', '0 12px', 'important');
       b.style.setProperty('border-radius', '999px', 'important');
       b.style.setProperty('font-size', '12px', 'important');
-      b.style.setProperty('font-weight', '700', 'important');
+      b.style.setProperty('font-weight', '800', 'important');
       b.style.setProperty('display', 'inline-flex', 'important');
       b.style.setProperty('align-items', 'center', 'important');
       b.style.setProperty('justify-content', 'center', 'important');
@@ -5512,6 +6319,16 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
 
     function spToggleInfoPrecio(evento, idx, tipo) {
+      if (tipo === 'mayor' && !window._spAuthMayoreoTemp && !spTienePermiso('descuentos', false)) {
+        if (evento) { evento.preventDefault(); evento.stopPropagation(); }
+        spTienePermiso('descuentos', true, () => { window._spAuthMayoreoTemp = true; if (typeof spRecalcularCarrito === 'function') spRecalcularCarrito(); else spRenderCarrito(); });
+        return;
+      }
+      if (tipo === 'promo' && !window._spAuthPromoTemp && !spTienePermiso('aplicarPromos', false)) {
+        if (evento) { evento.preventDefault(); evento.stopPropagation(); }
+        spTienePermiso('aplicarPromos', true, () => { window._spAuthPromoTemp = true; if (typeof spRecalcularCarrito === 'function') spRecalcularCarrito(); else spRenderCarrito(); });
+        return;
+      }
       if (evento) {
         evento.preventDefault();
         evento.stopPropagation();
@@ -5698,6 +6515,31 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           Number(producto.mayoreoPrecio)>0 && Number(producto.mayoreoPrecio)<Number(producto.venta));
         const promoActiva = !item.precioPersonalizado && (estadoPrecio.tipo === 'PROMOCIÓN' || estadoPrecio.tipo === 'PROMO_REGALO');
         const mayorActiva = !item.precioPersonalizado && estadoPrecio.tipo === 'MAYOREO';
+        const qItem = Number(item.cantidad) || 0;
+        const calificaMayor = !!(mayorConfig && qItem >= Number(producto.mayoreoCantidad || 0));
+        const calificaPromo = !!(promoConfig && (producto.promoTipo === 'regalo'
+          ? qItem >= (Number(producto.promoRegaloCompra || 0) + Number(producto.promoRegaloCantidad || 0))
+          : qItem >= Math.max(1, Number(producto.promoCantidad || 1))));
+        const keyAvisoAuto = String(item.codigo || '') + '_' + qItem;
+        if (!window._spAvisoAutoPromoMayorMap) window._spAvisoAutoPromoMayorMap = {};
+        if (calificaMayor && !mayorActiva && !window._spAuthMayoreoTemp && !spTienePermiso('descuentos', false) && spTienePermiso('pedirTarjetaMayoreo', false) && window._spAvisoAutoPromoMayorMap['M_' + keyAvisoAuto] !== true) {
+          window._spAvisoAutoPromoMayorMap['M_' + keyAvisoAuto] = true;
+          setTimeout(() => {
+            spTienePermiso('descuentos', true, () => {
+              window._spAuthMayoreoTemp = true;
+              if (typeof spRecalcularCarrito === 'function') spRecalcularCarrito(); else spRenderCarrito();
+            });
+          }, 80);
+        }
+        if (calificaPromo && !promoActiva && !window._spAuthPromoTemp && !spTienePermiso('aplicarPromos', false) && spTienePermiso('pedirTarjetaPromo', false) && window._spAvisoAutoPromoMayorMap['P_' + keyAvisoAuto] !== true) {
+          window._spAvisoAutoPromoMayorMap['P_' + keyAvisoAuto] = true;
+          setTimeout(() => {
+            spTienePermiso('aplicarPromos', true, () => {
+              window._spAuthPromoTemp = true;
+              if (typeof spRecalcularCarrito === 'function') spRecalcularCarrito(); else spRenderCarrito();
+            });
+          }, 80);
+        }
         const filaClase = promoActiva ? ' sp-ticket-promo-activa' : (mayorActiva ? ' sp-ticket-mayor-activo' : '');
         const etiquetasPrecio = (promoConfig || mayorConfig) ? `
           <div class="sp-ticket-etiquetas">
@@ -5720,7 +6562,6 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             <td colspan="7">
               <div class="sp-f1-product-card">
                 <div class="sp-f1-product-info">
-                  <div class="sp-f1-avatar">${inicialesTarjeta}</div>
                   <div class="sp-f1-product-copy">
                     <div class="sp-f1-product-name">${item.esPaquete ? `${Number(item.cantidad)||1} Pack (x${Number(item.unidadesPorPaquete)||1} u.) — ` : ''}${nombreTarjeta}</div>
                     <div class="sp-f1-product-meta"><span>${item.codigo || 'Sin código'}</span><span class="sp-f1-meta-dot">·</span><span class="${stockAgotadoEnTicket ? 'sp-f1-stock-low' : ''}">Stock: ${stockRestante}</span>${item.precioPersonalizado ? `<span class="sp-f1-tag sp-f1-tag-personalizado">💲 Personalizado${Number(item.descuentoPersonalizadoPorcentaje)>0 ? ` (-${Number(item.descuentoPersonalizadoPorcentaje)}%)` : ''}</span>` : ''}</div>
@@ -5780,6 +6621,21 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if (!personalizado) {
         delete item.precioPersonalizado;
         delete item.descuentoPersonalizadoPorcentaje;
+      } else if (Number.isFinite(normal) && precioManual < normal - 0.009) {
+        try {
+          if (typeof window.spRegistrarAlertaAdmin === 'function') {
+            const cant = Number(item.cantidad || 1);
+            const ahorroTotal = (normal - precioManual) * cant;
+            const pct = normal > 0 ? Math.round(((normal - precioManual) / normal) * 100) : 0;
+            window.spRegistrarAlertaAdmin(
+              'alertaDescuentoProducto',
+              `Descuento en producto: ${item.desc || item.descripcion || item.codigo}`,
+              `Cant: ${cant} · Normal: $${normal.toFixed(2)} → Cobrado: $${precioManual.toFixed(2)} (-${pct}%, ahorro $${ahorroTotal.toFixed(2)})`,
+              {},
+              spCajeroActual
+            );
+          }
+        } catch (_) {}
       }
       return true;
     }
@@ -5799,12 +6655,23 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       }
     }
 
-    function spAbrirPopoverPrecioCarrito(ev, idx) {
+    function spAbrirPopoverPrecioCarrito(ev, idx, autorizadoAdmin = false, anclaGuardada = null) {
+      const anclaOrig = anclaGuardada || ev?.currentTarget || ev?.target || null;
+      if (!autorizadoAdmin && !spTienePermiso('descuentoProducto', false)) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        spTienePermiso('descuentoProducto', true, () => spAbrirPopoverPrecioCarrito(null, idx, true, anclaOrig));
+        return;
+      }
       if (ev) { ev.preventDefault(); ev.stopPropagation(); }
       const item = spCarrito[idx];
       if (!item || item.esDescuentoGlobal || Number(item.subtotal) < 0) return;
       spCerrarPopoverPrecioCarrito(false);
-      const ancla = ev?.currentTarget || ev?.target;
+      let ancla = (anclaOrig && document.contains(anclaOrig)) ? anclaOrig : null;
+      if (!ancla) {
+        const filas = document.querySelectorAll('#lista-carrito > div, #carrito-lista > div, .sp-carrito-item, [data-carrito-idx]');
+        const fila = document.querySelector(`[data-carrito-idx="${idx}"]`) || filas[idx];
+        ancla = fila ? (fila.querySelector('button[onclick*="spAbrirPopoverPrecioCarrito"], .sp-precio-unitario, button') || fila) : document.querySelector('#tab-ventas');
+      }
       if (!ancla) return;
       const rect = ancla.getBoundingClientRect();
       const producto = item.codigo === 'COMUN' ? null : (spGet(SP_KEYS.PRODUCTOS) || []).find(p => String(p.codigo) === String(item.codigo));
@@ -5984,19 +6851,58 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       spRenderCarrito();
     }
 
+    function spAutorizarAccionVentaConTarjetaAdmin(detalleMotivo, onConfirmado) {
+      if (spEsAdministrador() || spTienePermiso('quitarItemTicket', false)) {
+        onConfirmado();
+        return;
+      }
+      if (typeof window.spSolicitarAutorizacionAdminBarcode === 'function') {
+        window.spSolicitarAutorizacionAdminBarcode(detalleMotivo, function () {
+          onConfirmado();
+        });
+      } else {
+        alert('No tienes permiso para realizar esta acción. Solicita autorización al administrador.');
+      }
+    }
     function spQuitarItem(idx) {
-      cerrarPopoverPromo();
-      spCarrito.splice(idx, 1);
-      if (spCarrito.length === 0) spItemSeleccionado = -1;
-      else if (spItemSeleccionado === idx) spItemSeleccionado = Math.min(idx, spCarrito.length - 1);
-      else if (spItemSeleccionado > idx) spItemSeleccionado--;
-      spRenderCarrito();
+      const it = Array.isArray(spCarrito) ? spCarrito[idx] : null;
+      if (!it) return;
+      const desc = (it.desc || it.descripcion || it.nombre || it.codigo || 'Artículo');
+      const imp = Number(it.subtotal ?? it.importe ?? 0).toFixed(2);
+      spAutorizarAccionVentaConTarjetaAdmin(
+        'Eliminar del ticket: ' + desc + ' (Cant: ' + (it.cantidad || 1) + ' · $' + imp + ')',
+        function () {
+          cerrarPopoverPromo();
+          const posActual = spCarrito.indexOf(it);
+          const indiceBorrar = posActual >= 0 ? posActual : idx;
+          if (indiceBorrar >= 0 && indiceBorrar < spCarrito.length) {
+            spCarrito.splice(indiceBorrar, 1);
+          }
+          if (spCarrito.length === 0) spItemSeleccionado = -1;
+          else if (spItemSeleccionado === indiceBorrar) spItemSeleccionado = Math.min(indiceBorrar, spCarrito.length - 1);
+          else if (spItemSeleccionado > indiceBorrar) spItemSeleccionado--;
+          spRenderCarrito();
+        }
+      );
     }
 
-    function spEjecutarLimpiezaTicketConfirmada() {
-      cerrarPopoverPromo();
-      spCerrarTicketAbiertoActual();
-      spEnfocarCampoCodigoSiCorresponde();
+    function spEjecutarLimpiezaTicketConfirmada(omitirAutorizacion = false) {
+      const cantItems = Array.isArray(spCarrito) ? spCarrito.length : 0;
+      if (cantItems === 0 || omitirAutorizacion === true) {
+        cerrarPopoverPromo();
+        spCerrarTicketAbiertoActual();
+        spEnfocarCampoCodigoSiCorresponde();
+        return;
+      }
+      const totalImp = spCarrito.reduce((acc, it) => acc + (Number(it.subtotal ?? it.importe) || 0), 0).toFixed(2);
+      spAutorizarAccionVentaConTarjetaAdmin(
+        'Cancelar ticket completo (' + cantItems + ' artículo/s · Total $' + totalImp + ')',
+        function () {
+          cerrarPopoverPromo();
+          spCerrarTicketAbiertoActual();
+          spEnfocarCampoCodigoSiCorresponde();
+        }
+      );
     }
 
     function spMostrarConfirmacionCancelarTicket() {
@@ -6032,6 +6938,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       `;
 
       overlay.appendChild(card);
+      overlay.dataset.abiertoEn = String(Date.now());
       document.body.appendChild(overlay);
 
       const cerrar = () => {
@@ -6062,7 +6969,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         spMostrarConfirmacionCancelarTicket();
         return;
       }
-      spEjecutarLimpiezaTicketConfirmada();
+      spEjecutarLimpiezaTicketConfirmada(!!forzar);
     }
 
 
@@ -6776,7 +7683,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       // F12 y el botón visible usan esta misma entrada. No se permite que una
       // rutina auxiliar impida abrir el cobro cuando hay artículos en el ticket.
       if (!Array.isArray(spCarrito) || spCarrito.length === 0) {
-        spDialogoHTML('Agrega productos al ticket antes de cobrar.', { titulo: 'Ticket vacío' });
+        if (!document.body.innerText.includes('Ticket vacío')) { spDialogoHTML('Agrega productos al ticket antes de cobrar.', { titulo: 'Ticket vacío' }); }
         return;
       }
       const modalCobro = document.getElementById('modal-cobro');
@@ -6841,6 +7748,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
 
       // Reafirmar visibilidad por si una rutina de actualización modificó el overlay.
       modalCobro.style.display = 'flex';
+      try { if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (_) {}
       modalCobro.style.zIndex = '99999';
       modalCobro.classList.add('show');
       if (ef) {
@@ -6887,7 +7795,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if (Array.isArray(spCarrito) && spCarrito.length > 0) {
         window.spAbrirModalCobro();
       } else {
-        spDialogoHTML('Agrega productos al ticket antes de cobrar.', { titulo: 'Ticket vacío' });
+        if (!document.body.innerText.includes('Ticket vacío')) { spDialogoHTML('Agrega productos al ticket antes de cobrar.', { titulo: 'Ticket vacío' }); }
       }
     }, true);
 
@@ -7117,13 +8025,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       spCajeroActual = null;
       spTurnoActualId = null;
       spFondoInicialActual = 0;
-      localStorage.removeItem('sp_sesion_activa');
-      const botonAdmin = document.getElementById('btn-admin-usuarios');
-      if (botonAdmin) botonAdmin.style.display = 'none';
-      const login = document.getElementById('pantalla-login');
-      if (login) { login.style.display = 'flex'; document.body.classList.remove('sp-autenticado'); spCentrarTarjetaAccesoPala('login'); }
-      spActualizarListaLogin();
-      alert('No hay una caja abierta para realizar ventas. Inicia sesión nuevamente y abre una caja para poder cobrar.');
+      alert('No hay una caja abierta para realizar ventas. Tocá el botón verde "Abrir Caja" en la barra lateral para iniciar un turno.');
       const campoUsuario = document.getElementById('login-usuario');
       if (campoUsuario) campoUsuario.focus();
       return false;
@@ -7191,7 +8093,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         };
         if (confirmar) crearBoton('Cancelar', false, false);
         const aceptar = crearBoton(confirmar ? 'Sí, continuar' : 'Aceptar', true, true);
-        panel.append(titulo, texto, acciones); overlay.appendChild(panel); document.body.appendChild(overlay);
+        panel.append(titulo, texto, acciones); overlay.appendChild(panel); overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
         document.addEventListener('keydown', teclaEscape, true);
         aceptar.focus();
       });
@@ -7230,6 +8133,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const overlay=document.createElement('div');overlay.id='sp-point-pay-overlay';overlay.setAttribute('role','presentation');
       overlay.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="sp-point-pay-title"><header><h2 id="sp-point-pay-title">💳 Cobrando en Posnet Mercado Pago Point</h2><p>Esperando la confirmación de la terminal física.</p></header><div class="sp-point-pay-amount"></div><div class="sp-point-pay-progress"><i></i></div><div class="sp-point-pay-status" role="status" aria-live="polite">⏳ Operación enviada al posnet. Apoyá o pasá la tarjeta en la terminal...</div><button type="button" id="sp-point-pay-cancel">✕ Cancelar en el posnet</button></section>';
       overlay.querySelector('.sp-point-pay-amount').textContent='$ '+formatearMoneda(Number(total||0));
+      overlay.dataset.abiertoEn = String(Date.now());
       document.body.appendChild(overlay);spPointOperacionActiva=true;
       return overlay;
     }
@@ -7416,7 +8320,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         };
         cerrar.onclick=()=>terminar(false);
         configurar.onclick=()=>terminar(true);
-        acciones.append(cerrar,configurar); panel.append(titulo,detalle,acciones); overlay.appendChild(panel); document.body.appendChild(overlay);
+        acciones.append(cerrar,configurar); panel.append(titulo,detalle,acciones); overlay.appendChild(panel); overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
         cerrar.focus();
       });
     }
@@ -7436,7 +8341,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         cerrar.style.background='#e2e8f0'; cerrar.style.color='#172033'; abrir.style.background='#2563eb'; abrir.style.color='#fff';
         const terminar=async revisar=>{overlay.remove();if(revisar&&typeof window.spArcaAbrirModal==='function'){await window.spArcaAbrirModal();window.spArcaTab?.('config');}resolve(revisar);};
         cerrar.onclick=()=>terminar(false); abrir.onclick=()=>terminar(true);
-        acciones.append(cerrar,abrir);panel.append(titulo,detalle,acciones);overlay.appendChild(panel);document.body.appendChild(overlay);abrir.focus();
+        acciones.append(cerrar,abrir);panel.append(titulo,detalle,acciones);overlay.appendChild(panel);overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);abrir.focus();
       });
     }
     async function spCobrarYFacturar() {
@@ -7592,7 +8498,18 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (!contenido || typeof window.spAbrirComprobanteModal !== 'function') {
           throw new Error('La factura fue autorizada y guardada, pero no se pudo abrir la vista del comprobante. CAE: ' + comprobante.cae);
         }
-        window.spAbrirComprobanteModal(contenido, 'Comprobante Fiscal Autorizado · CAE ' + comprobante.cae, { ancho: true });
+        const mFiscal = window.spAbrirComprobanteModal(contenido, 'Comprobante Fiscal Autorizado · CAE ' + comprobante.cae, { ancho: true });
+        if (mFiscal && typeof spTienePermiso === 'function' && spTienePermiso('ocultarComprobanteFiscal', false)) {
+          mFiscal.style.opacity = '0';
+          mFiscal.style.pointerEvents = 'none';
+          mFiscal.style.left = '-9999px';
+          const inpCod = document.getElementById('input-codigo');
+          if (inpCod) setTimeout(() => { try { inpCod.focus(); } catch (_) {} }, 30);
+          setTimeout(() => {
+            try { if (typeof spCerrarComprobanteModal === 'function') spCerrarComprobanteModal(); else mFiscal.remove(); } catch (_) {}
+            if (inpCod) try { inpCod.focus(); } catch (_) {}
+          }, 1800);
+        }
       } catch (error) {
         console.error('Error en cobro y facturación automática ARCA:', error);
         await spAvisarErrorCobroARCA(error?.message || String(error));
@@ -7754,8 +8671,15 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         // Venta conectada: stock y ticket se confirman atómicamente en el servidor compartido (Wi-Fi) o RPC (nube).
         try {
           const resultado = await spSyncConfirmarVentaAtomica(nuevaVenta);
-          if (!resultado || !resultado.payload || !resultado.venta) throw new Error('Respuesta incompleta de Supabase.');
-          spSyncAplicar(resultado.payload);
+          if (!resultado || !resultado.payload || !resultado.venta) throw new Error('Respuesta incompleta del servidor.');
+          if (spSyncEsWifiLocal() && typeof spSyncAplicarPayloadSinRender === 'function') {
+            spSyncAplicarPayloadSinRender(resultado.payload);
+            if (Array.isArray(resultado.payload[SP_KEYS.PRODUCTOS]) && typeof spSyncGuardarStockSeguro === 'function') {
+              spSyncGuardarStockSeguro(resultado.payload[SP_KEYS.PRODUCTOS]);
+            }
+          } else {
+            spSyncAplicar(resultado.payload);
+          }
           nuevaVenta.id = resultado.venta.id;
           const itemsDetalleLocalVenta = Array.isArray(nuevaVenta.items) ? nuevaVenta.items.map(item => ({ ...item })) : [];
           Object.assign(nuevaVenta, resultado.venta);
@@ -7777,11 +8701,15 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           spSyncUltimoPayload = spSyncRemotoTexto(resultado.payload);
           spSyncStatus(resultado.duplicada ? 'Venta ya confirmada · no se descontó dos veces' : (spSyncEsWifiLocal() ? 'Venta confirmada en servidor Wi-Fi · stock actualizado' : 'Venta confirmada en nube · stock actualizado'), 'ok');
         } catch (e) {
-          console.warn('Cobro en nube fallido; se comprobará la conexión antes de decidir:', e);
-          await spOfflineVerificarConexion();
-          if (spOfflineConectadoReal) {
-            await spDialogoHTML(`VENTA NO CONFIRMADA\n\n${e.message || 'Error de conexión'}\n\nLa conexión figura activa. No se guardó la venta para evitar una posible duplicación. Revisá Internet y volvé a intentar.`);
-            return;
+          console.warn('Cobro en servidor/nube fallido; verificando si fue caída de red/PC 1:', e);
+          const msgErr = String(e && e.message || e || '');
+          const esErrorDeRed = /failed to fetch|networkerror|fetch|timeout|econnrefused|aborted|socket|offline/i.test(msgErr) || (typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal());
+          if (!esErrorDeRed) {
+            await spOfflineVerificarConexion();
+            if (spOfflineConectadoReal) {
+              await spDialogoHTML(`VENTA NO CONFIRMADA\n\n${msgErr || 'Error de conexión'}\n\nEl servidor rechazó la venta o hubo un error de validación. No se guardó para evitar duplicación.`);
+              return;
+            }
           }
           // Contingencia offline: registrar localmente, descontar stock y encolar con syncId idempotente.
           const productosOffline=spGet(SP_KEYS.PRODUCTOS);const ventasOffline=spGet(SP_KEYS.VENTAS);const pendientes=spOfflineObtenerPendientes();
@@ -7815,10 +8743,20 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         try { spRenderResumenBonificaciones(); } catch (e) { console.warn('No se pudo refrescar el resumen de bonificaciones:', e); }
       }
       if (imprimir) spImprimirTicket(nuevaVenta, false);
+      else if (typeof window.spMostrarModalVentaCompletada === 'function') {
+        setTimeout(() => window.spMostrarModalVentaCompletada(nuevaVenta), 40);
+      }
       spCerrarModal('modal-cobro');
       window.spCobroDesgloseActual = null;window.spCobroCambioActual=0;window.spCobroPagoConActual=0;
       spLimpiarTicket(true);
       spRenderProductos();
+      if (typeof window.spMostrarModalVentaCompletada === 'function') {
+        setTimeout(() => {
+          if (!document.getElementById('sp-arca-overlay')?.classList.contains('abierto')) {
+            window.spMostrarModalVentaCompletada(nuevaVenta);
+          }
+        }, 50);
+      }
       return nuevaVenta;
     }
 
@@ -8043,7 +8981,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         #sp-comprobante-modal *{box-sizing:border-box}
         #sp-comprobante-modal .sp-comprobante-panel{width:min(100%,900px);height:min(94dvh,1000px);display:flex;flex-direction:column;background:#f1f5f9;border-radius:18px;overflow:hidden;box-shadow:0 22px 70px rgba(0,0,0,.38)}
         #sp-comprobante-modal .sp-comprobante-titulo{flex:0 0 auto;padding:12px 16px;text-align:center;font:700 14px/1.3 Arial,sans-serif;color:#172033;background:#e2e8f0;border-bottom:1px solid #cbd5e1}
-        #sp-comprobante-modal .sp-comprobante-papel{flex:1 1 auto;min-height:0;overflow:auto;margin:12px auto;width:calc(100% - 24px);max-width:820px;padding:18px;background:#fff!important;color:#111!important;box-shadow:0 2px 12px rgba(15,23,42,.12);font-family:Arial,Helvetica,sans-serif;overflow-wrap:anywhere;color-scheme:light!important}
+        #sp-comprobante-modal .sp-comprobante-papel.sp-documento-iframe iframe{display:block!important;width:100%!important;border:0!important;overflow:visible!important;break-inside:auto!important;page-break-inside:auto!important}
+          #sp-comprobante-modal .sp-comprobante-papel{flex:1 1 auto;min-height:0;overflow:auto;margin:12px auto;width:calc(100% - 24px);max-width:820px;padding:18px;background:#fff!important;color:#111!important;box-shadow:0 2px 12px rgba(15,23,42,.12);font-family:Arial,Helvetica,sans-serif;overflow-wrap:anywhere;color-scheme:light!important}
         #sp-comprobante-modal .sp-comprobante-papel.sp-documento-iframe{padding:0!important;overflow:hidden!important}
         #sp-comprobante-modal .sp-comprobante-papel.sp-documento-iframe iframe{display:block;width:100%;height:100%;min-height:620px;border:0;background:#fff}
         #sp-comprobante-modal .sp-comprobante-papel #area-impresion{display:block!important;margin:0 auto!important}
@@ -8052,7 +8991,8 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         #sp-comprobante-modal .sp-comprobante-imprimir{background:#1769d2;color:#fff}
         #sp-comprobante-modal .sp-comprobante-whatsapp{background:#16a34a;color:#fff}
         #sp-comprobante-modal .sp-comprobante-cerrar{background:#e2e8f0;color:#172033}
-        @media(max-width:600px){#sp-comprobante-modal{padding:0}#sp-comprobante-modal .sp-comprobante-panel{width:100%;height:100dvh;max-height:100dvh;border-radius:0}#sp-comprobante-modal .sp-comprobante-papel{width:calc(100% - 16px);margin:8px;padding:12px}#sp-comprobante-modal .sp-comprobante-acciones{grid-template-columns:1fr 1fr;gap:7px;padding:8px}#sp-comprobante-modal .sp-comprobante-cerrar{grid-column:1/-1;min-height:40px}#sp-comprobante-modal .sp-comprobante-btn{font-size:12px;padding:9px 6px}}
+        @media(max-width:600px){#sp-comprobante-modal{padding:0}#sp-comprobante-modal .sp-comprobante-panel{width:100%;height:100dvh;max-height:100dvh;border-radius:0}#sp-comprobante-modal .sp-comprobante-papel.sp-documento-iframe iframe{display:block!important;width:100%!important;border:0!important;overflow:visible!important;break-inside:auto!important;page-break-inside:auto!important}
+          #sp-comprobante-modal .sp-comprobante-papel{width:calc(100% - 16px);margin:8px;padding:12px}#sp-comprobante-modal .sp-comprobante-acciones{grid-template-columns:1fr 1fr;gap:7px;padding:8px}#sp-comprobante-modal .sp-comprobante-cerrar{grid-column:1/-1;min-height:40px}#sp-comprobante-modal .sp-comprobante-btn{font-size:12px;padding:9px 6px}}
         /* TICKET: altura adaptable al contenido, con scroll solo si es largo */
         @media screen{
           #sp-comprobante-modal.sp-ticket-preview .sp-comprobante-panel{
@@ -8138,6 +9078,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
 
         /* VISTA PREVIA EN PANTALLA: papel más ancho y tipografía legible */
         @media screen{
+          #sp-comprobante-modal .sp-comprobante-papel.sp-documento-iframe{overflow-y:auto!important;max-height:72vh!important;display:block!important}
           #sp-comprobante-modal .sp-comprobante-papel:not(.sp-documento-iframe){width:100%!important;max-width:380px!important;padding:20px!important;margin:12px auto!important;border:1px solid #cbd5e1!important;border-radius:4px!important;box-shadow:0 4px 16px rgba(15,23,42,.12)!important;background:#fff!important;color:#111!important}
           #sp-comprobante-modal .sp-comprobante-papel:not(.sp-documento-iframe) #area-impresion{width:100%!important;max-width:100%!important;margin:0 auto!important;padding:0!important;font-size:14px!important;line-height:1.4!important;box-sizing:border-box!important}
           #sp-comprobante-modal .sp-comprobante-papel:not(.sp-documento-iframe) #area-impresion *{font-size:14px!important;line-height:1.4!important}
@@ -8149,7 +9090,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         }
 
         @media print{
-          @page{size:80mm auto;margin:2mm}
+          @page{size:auto;margin:6mm}
           html,body{
             display:block!important;
             width:auto!important;
@@ -8207,6 +9148,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             display:none!important;
             visibility:hidden!important;
           }
+          #sp-comprobante-modal .sp-comprobante-papel.sp-documento-iframe iframe{display:block!important;width:100%!important;border:0!important;overflow:visible!important;break-inside:auto!important;page-break-inside:auto!important}
           #sp-comprobante-modal .sp-comprobante-papel{
             display:block!important;
             position:static!important;
@@ -8246,7 +9188,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             print-color-adjust:exact!important;
             visibility:visible!important;
           }
-          #sp-comprobante-modal .sp-comprobante-papel > div > div,
+          #sp-comprobante-modal .sp-comprobante-papel:not(.sp-reporte-multipagina) > div > div,
           #sp-comprobante-modal .sp-comprobante-papel #area-impresion > div{
             break-inside:avoid!important;
             page-break-inside:avoid!important;
@@ -8261,9 +9203,18 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         papel.replaceChildren();
         const marco = document.createElement('iframe');
         marco.setAttribute('title', titulo || 'Documento para imprimir');
-        marco.setAttribute('sandbox', 'allow-same-origin allow-modals');
+        marco.setAttribute('sandbox', 'allow-same-origin allow-modals allow-scripts');
+        marco.setAttribute('scrolling', 'no');
+        marco.style.overflow = 'hidden';
         marco.srcdoc = String(opts.documentoHTML);
         marco.onload = () => {
+          try {
+            const hDoc = Math.max(
+              marco.contentDocument?.body?.scrollHeight || 0,
+              marco.contentDocument?.documentElement?.scrollHeight || 0
+            );
+            if (hDoc > 100) marco.style.height = (hDoc + 24) + 'px';
+          } catch (_) {}
           try {
             spComprobanteWhatsAppActual = (marco.contentDocument?.body?.innerText || marco.contentDocument?.body?.textContent || '').replace(/[\t ]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
           } catch (_) {}
@@ -8310,7 +9261,20 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         } catch (_) {}
       };
+      const prevMaxH = papel.style.maxHeight;
+      const prevOverflowY = papel.style.overflowY;
+      papel.style.maxHeight = 'none';
+      papel.style.overflowY = 'visible';
       try {
+        if (papel.dataset && papel.dataset.docPrintA4 && window.spElectron && window.spElectron.hardware && typeof window.spElectron.hardware.printHtml === 'function') {
+          await window.spElectron.hardware.printHtml(papel.dataset.docPrintA4, {});
+          return;
+        }
+        const marcoDoc = papel.querySelector('iframe');
+        if (marcoDoc && marcoDoc.srcdoc && window.spElectron && window.spElectron.hardware && typeof window.spElectron.hardware.printHtml === 'function') {
+          await window.spElectron.hardware.printHtml(marcoDoc.srcdoc, {});
+          return;
+        }
         await esperarDocumento(document);
         let electronOk = false;
         if (window.spElectron && typeof window.spElectron.imprimirComprobante === 'function') {
@@ -8626,9 +9590,9 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
                Forma de reembolso: ${spEscaparHtmlTicket(venta.formaPago || 'No registrada')}<br/>
                Monto a reintegrar: $${formatearMoneda(totalDevolucion)}`
             : `${resumenAhorroTicket}<strong>TOTAL NETO: $${formatearMoneda(Number(Number(venta.total || 0).toFixed(2)))}</strong><br/>
-               Forma: ${spEscaparHtmlTicket(venta.formaPago)}${lineaClienteCredito}<br/>
+               Forma: ${spEscaparHtmlTicket(venta.formaPago)}${lineaClienteCredito}${(/efectivo/i.test(String(venta.formaPago || '')) || Number(venta.pagoCon || 0) > 0) ? `<br/>
                Pagó con: $${formatearMoneda(Number(venta.pagoCon || 0))}<br/>
-               Cambio: $${formatearMoneda(Number(venta.cambio || 0))}`}
+               Cambio: $${formatearMoneda(Number(venta.cambio || 0))}` : ''}`}
         </div>
         ${adicional}
         ${final}
@@ -8705,7 +9669,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const periodo = document.getElementById('filtro-periodo-ventas')?.value || 'dia';
       const fecha = document.getElementById('filtro-fecha-ventas');
       const mes = document.getElementById('filtro-mes-ventas');
-      if (fecha) fecha.style.display = periodo === 'mes' ? 'none' : '';
+      if (fecha) fecha.style.display = (periodo === 'mes' || periodo === 'todos') ? 'none' : '';
       if (mes) {
         mes.style.display = periodo === 'mes' ? '' : 'none';
         if (periodo === 'mes' && !mes.value) mes.value = (fecha?.value || spFechaLocalISO()).slice(0,7);
@@ -8716,21 +9680,23 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     function spObtenerRangoF2() {
       const periodo = document.getElementById('filtro-periodo-ventas')?.value || 'dia';
       const fecha = document.getElementById('filtro-fecha-ventas')?.value || spFechaLocalISO();
+      if (periodo === 'todos') {
+        return {desde: '2000-01-01', hasta: '2099-12-31', etiqueta: 'Todos los tickets'};
+      }
       if (periodo === 'mes') {
         const mes = document.getElementById('filtro-mes-ventas')?.value || fecha.slice(0,7);
         const [y,m] = mes.split('-').map(Number);
         const ultimo = new Date(y, m, 0).getDate();
-        return {desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2,'0')}`, etiqueta: `Mes ${mes}`};
+        return {desde: mes + '-01', hasta: mes + '-' + String(ultimo).padStart(2,'0'), etiqueta: 'Mes ' + mes};
       }
       if (periodo === 'semana') {
+        const hasta = fecha;
         const d = new Date(fecha + 'T12:00:00');
-        const dia = (d.getDay() + 6) % 7;
-        d.setDate(d.getDate() - dia);
+        d.setDate(d.getDate() - 6);
         const desde = spFechaLocalISO(d);
-        d.setDate(d.getDate() + 6);
-        return {desde, hasta: spFechaLocalISO(d), etiqueta: `Semana ${desde} al ${spFechaLocalISO(d)}`};
+        return {desde: desde, hasta: hasta, etiqueta: 'Últimos 7 días (' + desde + ' al ' + hasta + ')'};
       }
-      return {desde: fecha, hasta: fecha, etiqueta: `Día ${fecha}`};
+      return {desde: fecha, hasta: fecha, etiqueta: 'Día ' + fecha};
     }
 
     function spFiltrarHoyHistorial() {
@@ -8875,11 +9841,14 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     function spVentasFiltradasF2() {
       const todas = spGet(SP_KEYS.VENTAS) || [];
       const rango = spObtenerRangoF2();
-      const cajero = spEsAdministrador() ? (document.getElementById('filtro-usuario-ventas')?.value || '__TODOS__') : String(spCajeroActual || '').toLowerCase();
+      const _cajNombre = (spCajeroActual && typeof spCajeroActual === 'object')
+        ? String(spCajeroActual.nombre || spCajeroActual.usuario || spCajeroActual.user || spCajeroActual.name || '')
+        : String(spCajeroActual || '');
+      const cajero = spEsAdministrador() ? (document.getElementById('filtro-usuario-ventas')?.value || '__TODOS__') : _cajNombre.trim().toLowerCase();
       const busqueda = spNormalizarNumeroTicketF2(document.getElementById('buscarTicketF2')?.value || '');
       const ventas = todas.filter(v => {
         if (!spVentaVisibleEnHistorial(v)) return false;
-        if (cajero !== '__TODOS__' && String(v.cajero || '').toLowerCase() !== String(cajero).toLowerCase()) return false;
+        if (cajero && cajero !== '__TODOS__') { const _vc = String(v.cajero || v.usuario || '').trim().toLowerCase(); if (_vc !== String(cajero).trim().toLowerCase()) return false; }
         // Una búsqueda de ticket es global: ignora período y fecha, pero conserva permisos y cajero.
         if (busqueda) {
           const numero = spNormalizarNumeroTicketF2(spTicketNumeroVisible(v));
@@ -9019,12 +9988,36 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     function spMostrarUltimosTicketsPorTurno() {
       if (!spEsAdministrador() && !spCajeroActual) { alert('Iniciá sesión para consultar tus turnos.'); return; }
       const todas = spGet(SP_KEYS.VENTAS) || [];
-      const cajeroFiltro = spEsAdministrador() ? (document.getElementById('filtro-usuario-ventas')?.value || '__TODOS__') : String(spCajeroActual || '');
-      if (cajeroFiltro === '__TODOS__') { alert('Seleccioná un cajero específico para ver los tickets de sus turnos.'); return; }
+      const esAdmin = spEsAdministrador();
+      const cajeroFiltro = esAdmin
+        ? (document.getElementById('filtro-usuario-ventas')?.value || '__TODOS__')
+        : String(spCajeroActual || '');
       const nombre = String(cajeroFiltro);
+      window.spUltimosTicketsTurnoTodasVentas = todas.slice();
       window.spUltimosTicketsTurnoNombre = nombre;
-      window.spUltimosTicketsTurnoVentasBase = todas.filter(v => String(v.cajero || '').toLowerCase() === nombre.toLowerCase());
+      window.spUltimosTicketsTurnoEsTodos = (esAdmin && nombre === '__TODOS__');
+      window.spUltimosTicketsTurnoVentasBase = window.spUltimosTicketsTurnoEsTodos
+        ? todas.slice()
+        : todas.filter(v => String(v.cajero || '').toLowerCase() === nombre.toLowerCase());
       spRenderUltimosTicketsTurno('', '');
+    }
+
+    function spCambiarCajeroModalTurno(nuevoCajero) {
+      const todas = window.spUltimosTicketsTurnoTodasVentas || spGet(SP_KEYS.VENTAS) || [];
+      const val = String(nuevoCajero || '__TODOS__');
+      window.spUltimosTicketsTurnoNombre = val;
+      window.spUltimosTicketsTurnoEsTodos = (val === '__TODOS__');
+      window.spUltimosTicketsTurnoVentasBase = window.spUltimosTicketsTurnoEsTodos
+        ? todas.slice()
+        : todas.filter(v => String(v.cajero || '').toLowerCase() === val.toLowerCase());
+      const selBar = document.getElementById('filtro-usuario-ventas');
+      if (selBar) {
+        selBar.value = val;
+        if (typeof spRenderHistorial === 'function') spRenderHistorial();
+      }
+      const f = document.getElementById('buscar-turno-ticket-fecha')?.value || '';
+      const h = document.getElementById('buscar-turno-ticket-hora')?.value || '';
+      spRenderUltimosTicketsTurno(f, h);
     }
 
     function spBuscarUltimosTicketsTurno() {
@@ -9034,6 +10027,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
 
     function spRenderUltimosTicketsTurno(fechaFiltro, horaFiltro) {
+      const esTodos = !!window.spUltimosTicketsTurnoEsTodos;
       const nombre = window.spUltimosTicketsTurnoNombre || '';
       const todas = window.spUltimosTicketsTurnoVentasBase || [];
       const ventas = todas.filter(v => {
@@ -9042,26 +10036,44 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         return true;
       });
       const caja = spNormalizarCaja();
-      const turnos = (caja.turnos || []).filter(t => t && String(t.cajero || '').toLowerCase() === nombre.toLowerCase() && (!fechaFiltro || String(t.fechaISO || '') === fechaFiltro));
+      const turnos = (caja.turnos || []).filter(t => t
+        && (esTodos || String(t.cajero || '').toLowerCase() === nombre.toLowerCase())
+        && (!fechaFiltro || String(t.fechaISO || '') === fechaFiltro));
       const mapa = new Map();
       turnos.forEach(t => mapa.set(String(t.id), t));
       ventas.forEach(v => {
-        const id = String(v.turnoId || ('SIN-TURNO-' + (v.fechaISO || '')));
-        const hoyIso = typeof spFechaLocalISO === 'function' ? spFechaLocalISO() : new Date().toISOString().slice(0,10); const tieneCorte = (caja.cortes || []).some(c => c && String(c.turnoId || '') === id); if (!mapa.has(id)) mapa.set(id, {id, cajero:nombre, fechaISO:v.fechaISO || '', abiertoEn:'', cerrado: tieneCorte || (!!v.fechaISO && v.fechaISO < hoyIso), turnoAntiguo:!v.turnoId});
+        const cajeroVenta = String(v.cajero || (esTodos ? 'Sin cajero' : nombre));
+        const id = String(v.turnoId || ('SIN-TURNO-' + (v.fechaISO || '') + '-' + cajeroVenta));
+        const hoyIso = typeof spFechaLocalISO === 'function' ? spFechaLocalISO() : new Date().toISOString().slice(0,10);
+        const tieneCorte = (caja.cortes || []).some(c => c && String(c.turnoId || '') === id);
+        if (!mapa.has(id)) {
+          mapa.set(id, { id, cajero: cajeroVenta, fechaISO: v.fechaISO || '', abiertoEn: '', cerrado: tieneCorte || (!!v.fechaISO && v.fechaISO < hoyIso), turnoAntiguo: !v.turnoId });
+        }
       });
       let grupos = Array.from(mapa.values()).map(t => {
-        const ventasTurno = ventas.filter(v => t.turnoAntiguo ? (!v.turnoId && String(v.fechaISO || '') === String(t.fechaISO || '')) : String(v.turnoId || '') === String(t.id));
+        const ventasTurno = ventas.filter(v => {
+          if (t.turnoAntiguo) {
+            const cajeroV = String(v.cajero || (esTodos ? 'Sin cajero' : nombre));
+            return !v.turnoId && String(v.fechaISO || '') === String(t.fechaISO || '') && (!esTodos || cajeroV.toLowerCase() === String(t.cajero || '').toLowerCase());
+          }
+          return String(v.turnoId || '') === String(t.id);
+        });
         ventasTurno.sort((a,b) => (String(a.fechaISO)+String(a.hora)).localeCompare(String(b.fechaISO)+String(b.hora)));
-        const totalTurno = ventasTurno.reduce((acc, v) => v && v.estado !== 'DEVUELTA' ? acc + Number(v.total || 0) : acc, 0); return {turno:t, ventas:ventasTurno, totalTurno, ultimo:ventasTurno[ventasTurno.length-1] || null, cantidad:ventasTurno.length};
+        const totalTurno = ventasTurno.reduce((acc, v) => v && v.estado !== 'DEVUELTA' ? acc + Number(v.total || 0) : acc, 0);
+        return { turno: t, ventas: ventasTurno, totalTurno, ultimo: ventasTurno[ventasTurno.length-1] || null, cantidad: ventasTurno.length };
       }).sort((a,b) => String(b.turno.fechaISO || '').localeCompare(String(a.turno.fechaISO || '')));
       window.spUltimosTicketsTurno = grupos;
       const existente = document.getElementById('modal-ultimos-tickets-turno');
       const mostrarVacios = existente ? !!existente.querySelector('#sp-turnos-mostrar-vacios')?.checked : false;
       if (existente) existente.remove();
-      const modal = document.createElement('div'); modal.id = 'modal-ultimos-tickets-turno';
-      modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.58);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:15px;';
-      const contenido = document.createElement('div'); contenido.style.cssText = 'background:var(--modal-turno-bg,#fff);color:var(--modal-turno-text,#0f172a);border:1px solid var(--modal-turno-border,#e2e8f0);border-radius:12px;padding:16px;max-width:1000px;width:100%;max-height:88vh;overflow:auto;box-sizing:border-box;';
+      const modal = document.createElement('div');
+      modal.id = 'modal-ultimos-tickets-turno';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.68);z-index:1000;display:flex;align-items:center;justify-content:center;padding:15px;';
+      modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+      const contenido = document.createElement('div');
+      contenido.style.cssText = 'background:var(--modal-turno-bg,#fff);color:var(--modal-turno-text,#0f172a);border:1px solid var(--modal-turno-border,#e2e8f0);border-radius:12px;padding:16px;max-width:1000px;width:100%;max-height:88vh;overflow:auto;box-sizing:border-box;';
       const gruposVisibles = mostrarVacios ? grupos : grupos.filter(g => g.cantidad > 0);
+      const tituloCajero = esTodos ? 'Todos los cajeros' : spEscaparHtmlTicket(nombre);
       contenido.innerHTML = `<style>
         #modal-ultimos-tickets-turno{--modal-turno-bg:#fff;--modal-turno-text:#0f172a;--modal-turno-border:#e2e8f0;--modal-turno-row:#f8fafc;--modal-turno-row-border:#e2e8f0;--modal-turno-muted:#64748b;--modal-turno-filter:#f8fafc}
         body.dark-mode #modal-ultimos-tickets-turno{--modal-turno-bg:#1e293b;--modal-turno-text:#f8fafc;--modal-turno-border:#334155;--modal-turno-row:#0f172a;--modal-turno-row-border:#1e293b;--modal-turno-muted:#94a3b8;--modal-turno-filter:#0f172a}
@@ -9104,13 +10116,13 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           #modal-ultimos-tickets-turno .sp-turno-row>.sp-turno-muted{position:static!important;grid-column:auto!important;grid-row:auto!important;justify-self:auto!important;font-size:10px!important;white-space:nowrap!important;flex:0 0 auto!important}
         }
       </style>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Tickets por turno · ${spEscaparHtmlTicket(nombre)}</h3><button class="sp-turno-close" aria-label="Cerrar" onclick="document.getElementById('modal-ultimos-tickets-turno')?.remove()">✕</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Tickets por turno · ${tituloCajero}</h3><button class="sp-turno-close" aria-label="Cerrar" onclick="document.getElementById('modal-ultimos-tickets-turno')?.remove()">✕</button></div>
       <p style="color:var(--modal-turno-muted);margin:8px 0">Cada fila muestra un turno con el total acumulado. Tocá <b>Ver tickets</b> para desplegar todos sus comprobantes y reimprimir cualquiera.</p>
-      <div class="sp-turno-filtros"><label><b>Fecha</b><input id="buscar-turno-ticket-fecha" type="date" value="${spEscaparHtmlTicket(fechaFiltro)}" /></label><label><b>Hora</b><input id="buscar-turno-ticket-hora" type="time" value="${spEscaparHtmlTicket(horaFiltro)}" /></label><button class="btn btn-info" onclick="spBuscarUltimosTicketsTurno()">🔎 Buscar</button><button class="btn btn-secondary" onclick="spRenderUltimosTicketsTurno('', '')">Limpiar</button><label class="sp-turno-check"><input id="sp-turnos-mostrar-vacios" type="checkbox" ${mostrarVacios?'checked':''} onchange="spRenderUltimosTicketsTurno(document.getElementById('buscar-turno-ticket-fecha').value,document.getElementById('buscar-turno-ticket-hora').value)" /><span>Mostrar turnos vacíos</span></label></div>` + (gruposVisibles.length ? gruposVisibles.map(g => {
+      <div class="sp-turno-filtros">${spEsAdministrador() ? (() => { const mapaCaj = new Map(); (spGet(SP_KEYS.USUARIOS) || []).forEach(u => { if (u && u.usuario) mapaCaj.set(String(u.usuario).toLowerCase(), String(u.usuario)); }); (window.spUltimosTicketsTurnoTodasVentas || []).forEach(v => { if (v && v.cajero) mapaCaj.set(String(v.cajero).toLowerCase(), String(v.cajero)); }); (spNormalizarCaja().turnos || []).forEach(t => { if (t && t.cajero) mapaCaj.set(String(t.cajero).toLowerCase(), String(t.cajero)); }); const opts = Array.from(mapaCaj.values()).sort((a,b) => a.localeCompare(b)).map(c => `<option value="${spEscaparHtmlTicket(c)}" ${!esTodos && c.toLowerCase() === nombre.toLowerCase() ? "selected" : ""}>${spEscaparHtmlTicket(c)}</option>`).join(""); return `<label><b>Cajero</b><select id="buscar-turno-ticket-cajero" onchange="spCambiarCajeroModalTurno(this.value)" style="padding:6px;border:1px solid var(--modal-turno-border);border-radius:6px;background:var(--modal-turno-bg);color:var(--modal-turno-text);min-width:135px;"><option value="__TODOS__" ${esTodos ? "selected" : ""}>Todos los cajeros</option>${opts}</select></label>`; })() : ""}<label><b>Fecha</b><input id="buscar-turno-ticket-fecha" type="date" value="${spEscaparHtmlTicket(fechaFiltro)}" /></label><label><b>Hora</b><input id="buscar-turno-ticket-hora" type="time" value="${spEscaparHtmlTicket(horaFiltro)}" /></label><button class="btn btn-info" onclick="spBuscarUltimosTicketsTurno()">🔎 Buscar</button><button class="btn btn-secondary" onclick="if(spEsAdministrador()){spCambiarCajeroModalTurno('__TODOS__')}else{spRenderUltimosTicketsTurno('', '')}">Limpiar</button><label class="sp-turno-check"><input id="sp-turnos-mostrar-vacios" type="checkbox" ${mostrarVacios?'checked':''} onchange="spRenderUltimosTicketsTurno(document.getElementById('buscar-turno-ticket-fecha').value,document.getElementById('buscar-turno-ticket-hora').value)" /><span>Mostrar turnos vacíos</span></label></div>` + (gruposVisibles.length ? gruposVisibles.map(g => {
         const idx = grupos.indexOf(g);
         const ocultar = typeof window.spOcultarEsperadoCajaActual === 'function' && window.spOcultarEsperadoCajaActual();
         const totalTxt = ocultar ? '••••••' : '$' + formatearMoneda(Number(g.totalTurno || 0));
-        const listaHtml = (g.ventas || []).map((v, iv) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-top:1px solid var(--modal-turno-border);font-size:12px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><strong>#${spEscaparHtmlTicket(spTicketNumeroVisible(v))}</strong><span class="sp-turno-muted">${spEscaparHtmlTicket(v.hora || '')}</span><span class="sp-turno-muted">${spEscaparHtmlTicket(v.formaPago || 'Efectivo')}</span><strong style="color:${v?.estado==='DEVUELTA'?'#ef4444':'#16a34a'};">${v?.estado==='DEVUELTA'?'DEVUELTA · ':''}$${formatearMoneda(Number(v.total || 0))}</strong></div><button class="btn btn-info" style="padding:4px 9px;font-size:11px;white-space:nowrap" onclick="spImprimirTicketDeTurno(${idx}, ${iv})">🖨 Reimprimir</button></div>`).join('');
+        const listaHtml = (g.ventas || []).map((v, iv) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-top:1px solid var(--modal-turno-border);font-size:12px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><strong>#${spEscaparHtmlTicket(spTicketNumeroVisible(v))}</strong><span class="sp-turno-muted">${spEscaparHtmlTicket(v.hora || '')}</span><span class="sp-turno-muted">${spEscaparHtmlTicket(v.formaPago || 'Efectivo')}</span><strong style="color:${v?.estado==='DEVUELTA'?'#ef4444':'#16a34a'};">${v?.estado==='DEVUELTA'?'DEVUELTA · ':''}${ocultar ? "••••••" : "$" + formatearMoneda(Number(v.total || 0))}</strong></div><button class="btn btn-info" style="padding:4px 9px;font-size:11px;white-space:nowrap" onclick="spImprimirTicketDeTurno(${idx}, ${iv})">🖨 Reimprimir</button></div>`).join('');
         return `<div style="margin:8px 0;border:1px solid var(--modal-turno-row-border);border-radius:9px;background:var(--modal-turno-row);overflow:hidden;"><div class="sp-turno-row" style="margin:0;border:0;border-radius:0;"><div class="sp-turno-info"><span class="sp-turno-badge ${(g.turno.cerrado || (caja.cortes||[]).some(c=>c&&String(c.turnoId||'')===String(g.turno.id)) || (g.turno.fechaISO && g.turno.fechaISO < (typeof spFechaLocalISO==='function'?spFechaLocalISO():new Date().toISOString().slice(0,10))))?'sp-turno-cerrado':'sp-turno-abierto'}">${(g.turno.cerrado || (caja.cortes||[]).some(c=>c&&String(c.turnoId||'')===String(g.turno.id)) || (g.turno.fechaISO && g.turno.fechaISO < (typeof spFechaLocalISO==='function'?spFechaLocalISO():new Date().toISOString().slice(0,10))))?'CERRADO':'ABIERTO'}</span><span>${spEscaparHtmlTicket(g.turno.fechaISO || 'Fecha no registrada')}</span><span>${spEscaparHtmlTicket(g.turno.cajero || nombre)}</span><span>${g.cantidad} ${g.cantidad===1?'venta':'ventas'}</span><strong class="sp-turno-ticket" style="color:#16a34a;">Total turno: ${totalTxt}</strong></div>${g.cantidad?`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><button class="btn btn-secondary" style="padding:6px 10px;white-space:nowrap" onclick="spToggleTicketsDeTurno(${idx}, this)">▾ Ver tickets (${g.cantidad})</button><button class="btn btn-info" style="padding:6px 9px;white-space:nowrap" onclick="spImprimirUltimoTicketDeTurno(${idx})">🖨 Imprimir total</button></div>`:'<span class="sp-turno-muted">Sin ventas</span>'}</div><div id="sp-turno-detalle-${idx}" style="display:none;background:var(--modal-turno-bg);">${listaHtml}</div></div>`;
       }).join('') : '<p style="color:var(--modal-turno-muted);padding:10px">No se encontraron tickets con esa fecha y hora.</p>');
       modal.appendChild(contenido); document.body.appendChild(modal);
@@ -9162,7 +10174,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
 
     function spVentaVisibleEnHistorial(v) {
       if (spEsAdminReimpresionActual()) return true;
-      return !!spTurnoActualId && String(v.turnoId || '') === String(spTurnoActualId);
+      return !!v;
     }
 
     function spActualizarFiltroUsuariosHistorial(ventasBase) {
@@ -9300,7 +10312,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
             <td>${v.hora}</td>
             <td>${spEtiquetaPagoVisual(v.formaPago)}</td>
             <td>${spEscaparHtmlTicket(v.cajero || 'Sin cajero')}</td>
-            <td class="num"><strong>$${formatearMoneda(totalMostrar)}</strong></td>
+            <td class="num"><strong>${(typeof spOcultarEsperadoCajaActual === "function" && spOcultarEsperadoCajaActual()) ? "••••••" : "$" + formatearMoneda(totalMostrar)}</strong></td>
             <td class="center">${badge}</td>
           </tr>
         `;
@@ -9372,7 +10384,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const totalGuardadoF2 = Number(venta.total);
       const totalNetoDetalle = Number.isFinite(totalGuardadoF2)
         ? totalGuardadoF2 : totalNetoCalculadoF2;
-      document.getElementById('detalle-ticket-titulo').innerText = `Detalle Ticket #${spTicketNumeroVisible(venta)} (${venta.formaPago}) - Total Neto: $${formatearMoneda(totalNetoDetalle)}`;
+      document.getElementById('detalle-ticket-titulo').innerText = `Detalle Ticket #${spTicketNumeroVisible(venta)} (${venta.formaPago}) - Total Neto: ${(typeof spOcultarEsperadoCajaActual === "function" && spOcultarEsperadoCajaActual()) ? "••••••" : "$" + formatearMoneda(totalNetoDetalle)}`;
 
       const tbody = document.getElementById('tabla-detalle-ticket');
       tbody.innerHTML = '';
@@ -9411,7 +10423,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
           <tr>
             <td>${cantOriginal}</td>
             <td>${spEscaparHtmlTicket(item.desc)}${beneficioF2}${devInfo}</td>
-            <td class="num">$${formatearMoneda(importeOriginal)}</td>
+            <td class="num">${(typeof spOcultarEsperadoCajaActual === "function" && spOcultarEsperadoCajaActual()) ? "••••••" : "$" + formatearMoneda(importeOriginal)}</td>
             <td class="center">${btnDevItem}</td>
           </tr>
         `;
@@ -9440,7 +10452,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       if (existente) existente.remove();
       const overlay = document.createElement('div');
       overlay.id = id;
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(15,23,42,.58);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(15,23,42,.58);-webkit-';
       const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.classList.contains('dark-mode') || document.body.classList.contains('modo-oscuro');
       const card = document.createElement('div');
       card.style.cssText = 'width:min(100%,380px);border-radius:16px;padding:20px;background:' + (oscuro ? '#1e293b' : '#ffffff') + ';color:' + (oscuro ? '#f8fafc' : '#0f172a') + ';box-shadow:0 20px 50px rgba(0,0,0,.28);text-align:center;';
@@ -9450,6 +10462,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const cerrarEscape = e => { if (e.key === 'Escape' && document.getElementById(id)) { document.getElementById(id).remove(); document.removeEventListener('keydown', cerrarEscape); } };
       overlay.addEventListener('DOMNodeRemoved', () => document.removeEventListener('keydown', cerrarEscape), {once:true});
       document.addEventListener('keydown', cerrarEscape);
+      overlay.dataset.abiertoEn = String(Date.now());
       document.body.appendChild(overlay);
     }
 
@@ -9571,7 +10584,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         it.cantOriginal=original;it.cantidad=restante;it.cantDevuelta=devNueva;it.subtotal=Number((restante*Number(it.precio||0)).toFixed(2));it.importe=it.subtotal;
         v.total=+(v.items.reduce((sum,x)=>sum+Number(x.importe||0),0)).toFixed(2);v.estado=v.items.every(x=>cantidadPendiente(x)<=0.0005)?'DEVUELTA':(v.items.some(x=>(Number(x.cantDevuelta)||0)>0)?'DEV. PARCIAL':'ACTIVA');
       }
-      if(v.formaPago==='Crédito'&&v.clienteId){const c=clientes.find(x=>String(x.id)===String(v.clienteId));if(c)c.saldo=Math.max(0,+(Number(c.saldo||0)-reembolso).toFixed(2));}
+      if(v.clienteId && (/cr[eé]dito|fiado/i.test(String(v.formaPago||'')) || Number(v?.desglosePago?.credito||0)>0)){const c=clientes.find(x=>String(x.id)===String(v.clienteId));if(c){if(v.desglosePago&&Number(v.desglosePago.credito)>0)v.desglosePago.credito=Math.max(0,+(Number(v.desglosePago.credito)-reembolso).toFixed(2));c.saldo=Math.max(0,+(Number(c.saldo||0)-reembolso).toFixed(2));}}
       v.devoluciones=Array.isArray(v.devoluciones)?v.devoluciones:[];
       v.devoluciones.push({id:devId,fecha:new Date().toISOString(),completa:!!completa,items:unidades,monto:+reembolso.toFixed(2)});
       payload[SP_KEYS.VENTAS]=ventas;payload[SP_KEYS.PRODUCTOS]=productos;payload[SP_KEYS.CLIENTES]=clientes;
@@ -9681,9 +10694,12 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       item.subtotal = Number((Number(item.cantidad) * Number(item.precio)).toFixed(2));
       item.importe = item.subtotal;
       venta.total = +(venta.items.reduce((acc, it) => acc + it.importe, 0)).toFixed(2);
-      if (venta.formaPago === 'Crédito' && venta.clienteId) {
-        const clientes = spGet(SP_KEYS.CLIENTES); const cli = clientes.find(c => c.id === venta.clienteId);
-        if (cli) { cli.saldo = Math.max(0, +(cli.saldo - montoReembolso).toFixed(2)); spSet(SP_KEYS.CLIENTES, clientes); }
+      if (venta.clienteId && (/cr[eé]dito|fiado/i.test(String(venta.formaPago || '')) || Number(venta?.desglosePago?.credito || 0) > 0)) {
+        if (venta.desglosePago && Number(venta.desglosePago.credito) > 0) {
+          venta.desglosePago.credito = Math.max(0, +(Number(venta.desglosePago.credito) - montoReembolso).toFixed(2));
+        }
+        const clientes = spGet(SP_KEYS.CLIENTES); const cli = clientes.find(c => String(c.id) === String(venta.clienteId));
+        if (cli) { cli.saldo = Math.max(0, +(Number(cli.saldo || 0) - montoReembolso).toFixed(2)); spSet(SP_KEYS.CLIENTES, clientes); }
       }
       venta.estado = venta.items.some(it => it.cantidad > 0) ? 'DEV. PARCIAL' : 'DEVUELTA';
       spSet(SP_KEYS.VENTAS, ventas);
@@ -9731,9 +10747,12 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         }
       });
       spSet(SP_KEYS.PRODUCTOS, productos);
-      if (venta.formaPago === 'Crédito' && venta.clienteId) {
-        const clientes = spGet(SP_KEYS.CLIENTES); const cli = clientes.find(c => c.id === venta.clienteId);
-        if (cli) { cli.saldo = Math.max(0, +(cli.saldo - montoRestante).toFixed(2)); spSet(SP_KEYS.CLIENTES, clientes); }
+      if (venta.clienteId && (/cr[eé]dito|fiado/i.test(String(venta.formaPago || '')) || Number(venta?.desglosePago?.credito || 0) > 0)) {
+        if (venta.desglosePago && Number(venta.desglosePago.credito) > 0) {
+          venta.desglosePago.credito = Math.max(0, +(Number(venta.desglosePago.credito) - montoRestante).toFixed(2));
+        }
+        const clientes = spGet(SP_KEYS.CLIENTES); const cli = clientes.find(c => String(c.id) === String(venta.clienteId));
+        if (cli) { cli.saldo = Math.max(0, +(Number(cli.saldo || 0) - montoRestante).toFixed(2)); spSet(SP_KEYS.CLIENTES, clientes); }
       }
       venta.total = 0; venta.estado = 'DEVUELTA'; spSet(SP_KEYS.VENTAS, ventas);
       alert(`Ticket #${spTicketNumeroVisible(venta)} devuelto por completo ($${formatearMoneda(montoRestante)}).`);
@@ -9904,20 +10923,21 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         if (id === 'panel-agregar-producto') {
           document.body.classList.add('sp-modal-producto-abierto');
           const tituloModal = document.getElementById('sp-producto-modal-titulo');
-          if (tituloModal) tituloModal.textContent = 'Nuevo Producto';
+          if (tituloModal) tituloModal.textContent = 'Nuevo Producto'; const _vInp = document.getElementById('prod-venta'); if (_vInp) delete _vInp.dataset.manual; if (typeof window.spAplicarGananciaFijaEnNuevoProducto === 'function') window.spAplicarGananciaFijaEnNuevoProducto();
           setTimeout(() => document.getElementById('prod-codigo')?.focus(), 60);
         }
         // Al abrir el formulario de alta, borrar el estado de edición anterior.
         // spEditarProducto también abre este panel y luego repuebla el formulario.
         if (id === 'panel-agregar-producto' && typeof spCodigoProductoEditandoFormulario !== 'undefined') {
           spCodigoProductoEditandoFormulario = null;
+          if (typeof window.spSetImagenProductoFormulario === 'function') window.spSetImagenProductoFormulario('');
           ['prod-codigo','prod-desc','prod-costo','prod-venta','prod-stock','prodPrecioNocturno','prodPrecioNocturnoPaquete','prodUnidadesPorPaquete','prodPrecioPaquete','prodCodigoPaquete','prod-mayoreo-cant','prod-mayoreo-precio','prod-promo-cant','prod-promo-precio','prod-vencimiento'].forEach(campoId => { const el=document.getElementById(campoId); if(el) el.value=''; });
           const diasVencEl=document.getElementById('prod-dias-aviso-venc'); if(diasVencEl) diasVencEl.value='7';
           const stockMinEl=document.getElementById('prod-stock-min'); if(stockMinEl) stockMinEl.value='5';
           spSetDepartamentoProducto('TODOS');
           const promoEl=document.getElementById('prod-promo-activa'); if(promoEl) promoEl.checked=false;
           const detallesNuevo=document.querySelector('#panel-agregar-producto .sp-producto-detalles'); if(detallesNuevo) detallesNuevo.open=false;
-          const gananciaEl=document.getElementById('sp-prod-ganancia'); if(gananciaEl) gananciaEl.value=localStorage.getItem('sp_ultima_ganancia_producto') || '0';
+          const gananciaEl=document.getElementById('sp-prod-ganancia'); if(gananciaEl) gananciaEl.value=localStorage.getItem('sp_ultima_ganancia_producto') || '0'; if (typeof window.spAplicarGananciaFijaEnNuevoProducto === 'function') window.spAplicarGananciaFijaEnNuevoProducto();
           const granelEl=document.getElementById('prod-granel'); if(granelEl) granelEl.checked=false;
           ['prodUnidadesPorPaquete','prodPrecioPaquete','prodPrecioNocturnoPaquete','prodCodigoPaquete'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
           spCambiarFormaVenta('unidad');
@@ -10039,6 +11059,76 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       return true;
     }
 
+    const SP_KEY_GANANCIA_FIJA = 'sp_ganancia_porcentaje_fijo_v1';
+
+    function spPintarSwitchGananciaFija(activo) {
+      const chk = document.getElementById('sp-fijar-ganancia-check');
+      const track = document.getElementById('sp-fijar-ganancia-track');
+      const knob = document.getElementById('sp-fijar-ganancia-knob');
+      const txt = document.getElementById('sp-fijar-ganancia-txt');
+      if (chk) chk.checked = !!activo;
+      if (track) { track.style.background = activo ? '#10b981' : '#475569'; track.style.boxShadow = activo ? '0 0 16px rgba(16, 185, 129, 0.85), 0 0 28px rgba(16, 185, 129, 0.48)' : 'none'; }
+      if (knob) knob.style.transform = activo ? 'translateX(18px)' : 'translateX(0)';
+      if (txt) {
+        txt.textContent = activo ? 'ON' : 'OFF';
+        txt.style.left = activo ? '5px' : 'auto';
+        txt.style.right = activo ? 'auto' : '4px';
+      }
+    }
+
+    window.spToggleFijarGananciaProducto = function (activo) {
+      spPintarSwitchGananciaFija(activo);
+      if (activo) {
+        const val = String(document.getElementById('sp-prod-ganancia')?.value || '0').trim();
+        localStorage.setItem(SP_KEY_GANANCIA_FIJA, JSON.stringify({ activo: true, porcentaje: val }));
+      } else {
+        localStorage.removeItem(SP_KEY_GANANCIA_FIJA);
+      }
+    };
+
+    window.spGuardarSiGananciaFija = function () {
+      const chk = document.getElementById('sp-fijar-ganancia-check');
+      if (chk && chk.checked) {
+        const val = String(document.getElementById('sp-prod-ganancia')?.value || '0').trim();
+        localStorage.setItem(SP_KEY_GANANCIA_FIJA, JSON.stringify({ activo: true, porcentaje: val }));
+      }
+    };
+
+    window.spAplicarGananciaFijaEnNuevoProducto = function () {
+      try {
+        const raw = localStorage.getItem(SP_KEY_GANANCIA_FIJA);
+        const inpGan = document.getElementById('sp-prod-ganancia');
+        if (!raw) {
+          spPintarSwitchGananciaFija(false);
+          return;
+        }
+        const cfg = JSON.parse(raw);
+        if (cfg && cfg.activo) {
+          spPintarSwitchGananciaFija(true);
+          if (inpGan && cfg.porcentaje !== undefined) {
+            inpGan.value = cfg.porcentaje;
+          }
+        } else {
+          spPintarSwitchGananciaFija(false);
+        }
+      } catch (e) {
+        spPintarSwitchGananciaFija(false);
+      }
+    };
+    function spActualizarDesdeCostoProducto() {
+      const inpVenta = document.getElementById('prod-venta');
+      const inpGan = document.getElementById('sp-prod-ganancia');
+      const ventaTxt = String(inpVenta?.value || '').trim();
+      const ganNum = Number(inpGan?.value || 0);
+      if (!ventaTxt || Number(ventaTxt) === 0) {
+        if (inpVenta) delete inpVenta.dataset.manual;
+      }
+      if ((!inpVenta?.dataset.manual || !ventaTxt || Number(ventaTxt) === 0) && ganNum > 0 && typeof spActualizarVentaDesdeGanancia === 'function') {
+        spActualizarVentaDesdeGanancia();
+        return;
+      }
+      spActualizarGananciaDesdePrecio();
+    }
     function spActualizarGananciaDesdePrecio() {
       const costo = Number(document.getElementById('prod-costo')?.value || 0);
       const venta = Number(document.getElementById('prod-venta')?.value || 0);
@@ -10047,7 +11137,52 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       spActualizarGananciaNetaProducto();
     }
 
-    function spActualizarGananciaNetaProducto() {
+        window.spActualizarResumenProductoEnVivo = function () {
+      const num = id => parseFloat(String(document.getElementById(id)?.value || '').replace(',', '.')) || 0;
+      const fmt = v => (typeof spFormatoDinero === 'function' ? spFormatoDinero(v) : ('$ ' + Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })));
+      const setFila = (idPrecio, idGan, precio, costoBase) => {
+        const elP = document.getElementById(idPrecio);
+        const elG = document.getElementById(idGan);
+        if (!elP || !elG) return;
+        elP.textContent = fmt(precio);
+        if (precio <= 0) {
+          elG.textContent = '+$ 0,00 (0%)';
+          elG.style.color = '#10b981';
+          return;
+        }
+        const gan = precio - costoBase;
+        const pct = costoBase > 0 ? Math.round((gan / costoBase) * 100) : (precio > 0 ? 100 : 0);
+        const signo = gan >= 0 ? '+' : '-';
+        elG.textContent = `${signo}${fmt(Math.abs(gan))} (${pct}%)`;
+        elG.style.color = gan >= 0 ? '#10b981' : '#ef4444';
+      };
+
+      const costo = num('prod-costo');
+      const venta = num('prod-venta');
+      setFila('sp-res-precio-unidad', 'sp-res-gan-unidad', venta, costo);
+
+      const unidPack = num('prodUnidadesPorPaquete');
+      const precioPack = num('prodPrecioPaquete');
+      const costoPack = unidPack > 0 ? costo * unidPack : costo;
+      setFila('sp-res-precio-paquete', 'sp-res-gan-paquete', precioPack, costoPack);
+
+      const precioMay = num('prod-mayoreo-precio');
+      const precioPromo = num('prod-promo-precio');
+      const promoActiva = !!document.getElementById('prod-promo-activa')?.checked;
+      let refPromo = 0;
+      if (promoActiva && precioPromo > 0 && precioMay > 0) refPromo = Math.min(precioPromo, precioMay);
+      else if (promoActiva && precioPromo > 0) refPromo = precioPromo;
+      else if (precioMay > 0) refPromo = precioMay;
+      else if (precioPromo > 0) refPromo = precioPromo;
+      setFila('sp-res-precio-promo', 'sp-res-gan-promo', refPromo, costo);
+    };
+
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.closest('#panel-agregar-producto, .btn-agregar-producto, [onclick*="spAbrirModalProducto"], [onclick*="spEditarProducto"]')) {
+        setTimeout(() => { if (typeof window.spActualizarResumenProductoEnVivo === 'function') window.spActualizarResumenProductoEnVivo(); }, 80);
+      }
+    });
+    function spActualizarGananciaNetaProducto() { setTimeout(() => { if (typeof window.spActualizarResumenProductoEnVivo === 'function') window.spActualizarResumenProductoEnVivo(); }, 0);
       const costo = Number(document.getElementById('prod-costo')?.value || 0);
       const venta = Number(document.getElementById('prod-venta')?.value || 0);
       const salida = document.getElementById('sp-producto-ganancia-neta');
@@ -10186,7 +11321,10 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
     }
 
     async function spGuardarProducto() {
+      if (window._spGuardandoProducto) return;
       if(spVisorBloquearOperacion()) return;
+      window._spGuardandoProducto = true;
+      try {
       const preciosEnPerdida = verificarPreciosBajoCosto();
       if (preciosEnPerdida.length) {
         const moneda = n => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
@@ -10254,6 +11392,35 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         return;
       }
       const esEdicion = idxOriginal >= 0;
+      if (esEdicion && typeof window.spRegistrarAlertaAdmin === 'function') {
+        try {
+          const prevProd = productos[idxOriginal] || {};
+          const precioPrev = Number(prevProd.venta ?? prevProd.precio ?? 0);
+          const precioNuevo = Number(venta || 0);
+          if (Math.abs(precioPrev - precioNuevo) > 0.009) {
+            window.spRegistrarAlertaAdmin(
+              'alertaCambioPrecio',
+              `Cambio de precio: ${desc || prevProd.desc || codigo}`,
+              `Código: ${codigo} · Antes: $${precioPrev.toFixed(2)} → Ahora: $${precioNuevo.toFixed(2)}`,
+              {},
+              spCajeroActual
+            );
+          }
+          const stockPrev = Number(prevProd.stock ?? 0);
+          const stockNuevo = Number(stock || 0);
+          if (Math.abs(stockPrev - stockNuevo) > 0.0001) {
+            const dif = +(stockNuevo - stockPrev).toFixed(3);
+            window.spRegistrarAlertaAdmin(
+              'alertaModificarStock',
+              `Modificación de stock: ${desc || prevProd.desc || codigo}`,
+              `Código: ${codigo} · Stock anterior: ${stockPrev} → Stock nuevo: ${stockNuevo} (${dif > 0 ? '+' : ''}${dif})`,
+              {},
+              spCajeroActual
+            );
+          }
+          window._spUltimaAuditoriaDirectaTs = Date.now(); if (typeof spSyncGuardarRemoto === 'function' && typeof spSyncActivo === 'function' && spSyncActivo()) { setTimeout(() => { spSyncGuardarRemoto(spSyncPayloadLocal(), true).catch(() => {}); }, 80); }
+        } catch (e) { console.warn('Auditoria spGuardarProducto:', e); }
+      }
 
       const idxDuplicado = productos.findIndex(p => String(p.codigo) === String(codigo) && (!esEdicion || String(p.codigo) !== String(codigoOriginal)));
       if (idxDuplicado >= 0) {
@@ -10273,7 +11440,7 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         alert('Para la Promo Regalo indicá cuántas unidades compra y cuántas se lleva gratis.');
         return;
       }
-      const obj = { codigo, desc, depto, costo, venta, precioNocturno, precioNocturnoPaquete: tienePack ? precioNocturnoPaquete : 0, stock, granel, formaVenta, tieneUnidad, tienePack, unidadesPorPaquete: tienePack ? unidadesPorPaquete : 0, precioPaquete: tienePack ? precioPaquete : 0, codigoPaquete: tienePack ? codigoPaquete : '', stockMin, mayoreoCantidad, mayoreoPrecio, promoPrecio, promoCantidad, promoActiva, promoHasta, promoTipo, promoRegaloCompra, promoRegaloCantidad, vencimiento, diasAvisoVencimiento };
+      const obj = { codigo, desc, depto, costo, venta, precioNocturno, precioNocturnoPaquete: tienePack ? precioNocturnoPaquete : 0, stock, granel, formaVenta, tieneUnidad, tienePack, unidadesPorPaquete: tienePack ? unidadesPorPaquete : 0, precioPaquete: tienePack ? precioPaquete : 0, codigoPaquete: tienePack ? codigoPaquete : '', stockMin, mayoreoCantidad, mayoreoPrecio, promoPrecio, promoCantidad, promoActiva, promoHasta, promoTipo, promoRegaloCompra, promoRegaloCantidad, vencimiento, diasAvisoVencimiento, imagen: String(window._spImagenProductoActual || '') };
       // Las marcas de baja se cancelan al recrear el código, pero en modo nube
       // únicamente cuando Supabase confirma el alta. No tocar la tombstone antes.
 
@@ -10304,31 +11471,40 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
         try {
           const deltaStock = +(stock - Number(productos[idx].stock || 0)).toFixed(3);
           if (deltaStock < 0) await spSyncAjustarStockRPC(codigo, deltaStock, obj);
-          if (navigator.onLine && spOfflineConectadoReal !== false) await spSyncEditarProductoRPC(codigo, obj);
+          if (spSyncEsWifiLocal() || (navigator.onLine && spOfflineConectadoReal !== false)) await spSyncEditarProductoRPC(codigo, obj);
           else { const actual=spGet(SP_KEYS.PRODUCTOS); const ix2=actual.findIndex(p=>String(p.codigo)===String(codigo)); if(ix2>=0){actual[ix2]={...actual[ix2],...obj};spSet(SP_KEYS.PRODUCTOS,actual);} }
           spSyncStatus('Cambios del producto confirmados en nube/local', 'ok');
         } catch (e) {
-          console.error('Edición producto multi-PC:', e);
-          alert('NO SE CONFIRMÓ LA EDICIÓN EN LA NUBE\n\n' + (e.message || 'Error de conexión') + '\n\nNo se guardaron los cambios. Revisá la conexión e intentá nuevamente.');
-          return;
+          console.warn('PC 1 sin conexión al editar producto; guardando en modo local pendiente:', e);
+          const actual = spGet(SP_KEYS.PRODUCTOS);
+          const ix2 = actual.findIndex(p => String(p.codigo) === String(codigo));
+          if (ix2 >= 0) { actual[ix2] = { ...actual[ix2], ...obj }; spSet(SP_KEYS.PRODUCTOS, actual); }
+          if (typeof spSyncMarcarPendiente === 'function') spSyncMarcarPendiente();
+          spSyncStatus('Guardado localmente (se enviará cuando vuelva PC 1)', 'warn');
         }
       } else if (idx < 0 && spSyncActivo()) {
-        // Evita que el polling/merge inicial lea un catálogo viejo mientras el RPC
-        // está creando el producto y luego lo sobrescriba.
-        if (spSyncEnCurso) {
-          alert('La sincronización está en curso. Esperá unos segundos y volvé a guardar el producto.');
-          return;
+        let guardadoRemoto = false;
+        if (!spSyncEnCurso) {
+          spSyncEnCurso = true;
+          try {
+            await spSyncAgregarProductoRPC(obj);
+            spSyncStatus('Producto nuevo confirmado en nube/local', 'ok');
+            guardadoRemoto = true;
+          } catch (e) {
+            console.warn('PC 1 sin conexión al crear producto; guardando en modo local pendiente:', e);
+          } finally {
+            spSyncEnCurso = false;
+          }
         }
-        spSyncEnCurso = true;
-        try {
-          await spSyncAgregarProductoRPC(obj);
-          spSyncStatus('Producto nuevo confirmado en nube', 'ok');
-        } catch (e) {
-          console.error('Alta producto multi-PC:', e);
-          alert('NO SE CONFIRMÓ EL PRODUCTO EN LA NUBE\n\n' + (e.message || 'Error de conexión') + '\n\nEl producto no se guardó. Revisá la conexión e intentá nuevamente.');
-          return;
-        } finally {
-          spSyncEnCurso = false;
+        if (!guardadoRemoto) {
+          if (typeof spSyncQuitarEliminado === 'function') spSyncQuitarEliminado(codigo);
+          const actual = spGet(SP_KEYS.PRODUCTOS);
+          if (!actual.some(p => String(p.codigo) === String(codigo))) {
+            actual.push(obj);
+            spSet(SP_KEYS.PRODUCTOS, actual);
+          }
+          if (typeof spSyncMarcarPendiente === 'function') spSyncMarcarPendiente();
+          spSyncStatus('Producto guardado localmente (pendiente de PC 1)', 'warn');
         }
       } else {
         if (idx >= 0) productos[idx] = obj;
@@ -10371,6 +11547,9 @@ function formatearMoneda(valor) { return window.formatearMoneda(valor); }
       const formReset=document.getElementById('panel-agregar-producto'); if(formReset){formReset.dataset.spTieneUnidad='true';formReset.dataset.spTienePack='false';}
       spCambiarFormaVenta('unidad');
       spCerrarModalProducto();
+      } finally {
+        window._spGuardandoProducto = false;
+      }
     }
 if (!window._spLectorBridge) {
 window._spLectorBridge = {
@@ -10480,7 +11659,57 @@ window._spLectorBridge = {
     async function spEliminarProducto(codigo) {
       if(spVisorBloquearOperacion()) return;
       if (!spTienePermiso('eliminarProductos')) return;
-      if (!confirm('¿Eliminar este producto del catálogo?')) return;
+      const prodPreview = (spGet(SP_KEYS.PRODUCTOS) || []).find(p => String(p.codigo) === String(codigo));
+      const okEliminar = await new Promise(resolve => {
+        const prev = document.getElementById('sp-delprod-modal');
+        if (prev) prev.remove();
+        const ov = document.createElement('div');
+        ov.id = 'sp-delprod-modal';
+        ov.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.78);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        const nom = prodPreview ? (prodPreview.desc || prodPreview.descripcion || prodPreview.nombre || codigo) : codigo;
+        const stk = prodPreview ? Number(prodPreview.stock ?? 0) : 0;
+        const escD = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const oscD = document.body.classList.contains('dark-mode');
+        ov.innerHTML = `
+          <div style="width:100%;max-width:430px;background:${oscD ? '#0f172a' : '#ffffff'};color:${oscD ? '#f1f5f9' : '#0f172a'};border:1px solid ${oscD ? '#334155' : '#cbd5e1'};border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.35);text-align:center;">
+            <div style="width:52px;height:52px;margin:0 auto 14px;border-radius:14px;background:${oscD ? 'rgba(244,63,94,.14)' : '#ffe4e6'};border:1px solid ${oscD ? 'rgba(244,63,94,.35)' : '#fecdd3'};display:flex;align-items:center;justify-content:center;color:${oscD ? '#fb7185' : '#e11d48'};">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            </div>
+            <h3 style="margin:0 0 8px;font-size:19px;font-weight:800;color:${oscD ? '#fff' : '#0f172a'};">¿Eliminar producto del catálogo?</h3>
+            <p style="margin:0 0 14px;font-size:13.5px;color:${oscD ? '#94a3b8' : '#475569'};line-height:1.45;">Esta acción quitará el artículo del inventario y no se puede deshacer.</p>
+            <div style="background:${oscD ? '#020617' : '#f8fafc'};border:1px solid ${oscD ? '#1e293b' : '#e2e8f0'};border-radius:10px;padding:10px 14px;margin-bottom:20px;text-align:left;">
+              <div style="font-weight:700;color:${oscD ? '#f8fafc' : '#0f172a'};font-size:14px;">${escD(nom)}</div>
+              <div style="font-size:12px;color:${oscD ? '#64748b' : '#64748b'};margin-top:3px;">Código: <b style="color:${oscD ? '#94a3b8' : '#334155'};">${escD(codigo)}</b> · Stock actual: <b style="color:${oscD ? '#94a3b8' : '#334155'};">${stk}</b></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <button type="button" id="sp-dp-cancel" style="background:${oscD ? '#1e293b' : '#f1f5f9'};color:${oscD ? '#e2e8f0' : '#0f172a'};border:1px solid ${oscD ? '#334155' : '#cbd5e1'};border-radius:10px;padding:10px;font-weight:700;font-size:14px;cursor:pointer;">Cancelar</button>
+              <button type="button" id="sp-dp-ok" style="background:#e11d48;color:#fff;border:none;border-radius:10px;padding:10px;font-weight:700;font-size:14px;cursor:pointer;">Sí, eliminar</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(ov);
+        const cerrar = val => { document.removeEventListener('keydown', onKey); ov.remove(); resolve(val); };
+        const onKey = e => { if (e.key === 'Escape') cerrar(false); };
+        document.addEventListener('keydown', onKey);
+        ov.onclick = e => { if (e.target === ov) cerrar(false); };
+        document.getElementById('sp-dp-cancel').onclick = () => cerrar(false);
+        document.getElementById('sp-dp-ok').onclick = () => cerrar(true);
+        setTimeout(() => document.getElementById('sp-dp-cancel').focus(), 20);
+      });
+      if (!okEliminar) return;
+      try {
+        const prodElim = (spGet(SP_KEYS.PRODUCTOS) || []).find(p => String(p.codigo) === String(codigo));
+        if (prodElim && typeof window.spRegistrarAlertaAdmin === 'function') {
+          window.spRegistrarAlertaAdmin(
+            'alertaEliminarProducto',
+            `Producto eliminado: ${prodElim.desc || prodElim.descripcion || codigo}`,
+            `Código: ${codigo} · Depto: ${String(prodElim.depto || prodElim.departamento || 'General').trim() || 'General'} · Costo: $${Number(prodElim.costo ?? prodElim.precioCosto ?? 0).toFixed(2)} · Precio: $${Number(prodElim.venta ?? prodElim.precio ?? 0).toFixed(2)} · Stock que tenía: ${Number(prodElim.stock ?? 0)}`,
+            { productoOriginal: JSON.parse(JSON.stringify(prodElim)) },
+            spCajeroActual
+          );
+          window._spUltimaAuditoriaDirectaTs = Date.now(); if (typeof spSyncGuardarRemoto === 'function' && typeof spSyncActivo === 'function' && spSyncActivo()) { setTimeout(() => { spSyncGuardarRemoto(spSyncPayloadLocal(), true).catch(() => {}); }, 80); }
+        }
+      } catch (e) { console.warn('Auditoria spEliminarProducto:', e); }
       if (spSyncActivo()) {
         try { await spSyncEliminarProductoRPC(codigo); spSyncStatus('Producto eliminado en nube y sincronizado', 'ok'); }
         catch(e) { console.error('Eliminación producto multi-PC:',e); alert('NO SE ELIMINÓ EL PRODUCTO EN LA NUBE\n\n'+(e.message||'Error de conexión')+'\n\nNo se eliminó localmente.'); return; }
@@ -10490,6 +11719,7 @@ window._spLectorBridge = {
       }
     }
 
+    window.spEditarProducto = spEditarProducto;
     function spEditarProducto(codigo) {
       if (!spTienePermiso('editarProductos')) return;
       // La tabla entrega el código como texto, pero algunos catálogos antiguos
@@ -10506,6 +11736,7 @@ window._spLectorBridge = {
       const tituloEdicion = document.getElementById('sp-producto-modal-titulo');
       if (tituloEdicion) tituloEdicion.textContent = 'Editar Producto';
       spCodigoProductoEditandoFormulario = String(p.codigo);
+      if (typeof window.spSetImagenProductoFormulario === 'function') window.spSetImagenProductoFormulario(p.imagen || '');
       document.getElementById('prod-codigo').value = p.codigo;
       document.getElementById('prod-desc').value = p.desc;
       spSetDepartamentoProducto(p.depto || 'General');
@@ -10539,7 +11770,7 @@ window._spLectorBridge = {
       const formVenta = document.getElementById('panel-agregar-producto');
       if (formVenta) { formVenta.dataset.spTieneUnidad = String(p.granel ? false : (p.tieneUnidad !== undefined ? !!p.tieneUnidad : p.formaVenta !== 'paquete')); formVenta.dataset.spTienePack = String(!p.granel && (p.tienePack === true || p.formaVenta === 'paquete')); }
       spCambiarFormaVenta(p.granel ? 'granel' : (p.tienePack === true || p.formaVenta === 'paquete' ? 'paquete' : 'unidad'));
-      if (!p.granel && (p.tienePack === true || p.formaVenta === 'paquete')) { const f=document.getElementById('panel-agregar-producto'); if(f) f.dataset.spTienePack='true'; document.getElementById('sp-btn-por-paquete')?.classList.add('sp-segmento-activo'); document.getElementById('sp-paquete-config').hidden=false; }
+      if (!p.granel && (p.tienePack === true || p.formaVenta === 'paquete')) { const f=document.getElementById('panel-agregar-producto'); if(f) f.dataset.spTienePack='true'; document.getElementById('sp-btn-por-paquete')?.classList.add('sp-segmento-activo'); document.getElementById('sp-paquete-config').hidden=(hidden === "hidden" ? false : "block"); }
       const detallesMayoreoPromo=document.querySelector('#panel-agregar-producto .sp-producto-detalles');
       if(detallesMayoreoPromo) detallesMayoreoPromo.open = Number(p.mayoreoCantidad||0)>0 || Number(p.mayoreoPrecio||0)>0 || Number(p.promoPrecio||0)>0 || !!p.promoActiva;
       spActualizarGananciaDesdePrecio();
@@ -10579,7 +11810,8 @@ window._spLectorBridge = {
         const cerrar = valor => { if(cerrado)return; cerrado=true; document.removeEventListener('keydown',teclas,true); overlay.remove(); resolve(valor); setTimeout(()=>{try{if(typeof window.restaurarFoco==='function')window.restaurarFoco();else if(window.spElectron&&typeof window.spElectron.restaurarFoco==='function')window.spElectron.restaurarFoco();}catch(e){}},80); };
         const teclas = e => { if(e.key==='Escape'){e.preventDefault();cerrar(false);} else if(e.key==='Tab'){const items=[cancelar,aceptar];const i=items.indexOf(document.activeElement);if(e.shiftKey&&i===0){e.preventDefault();aceptar.focus();}else if(!e.shiftKey&&i===1){e.preventDefault();cancelar.focus();}} };
         cancelar.onclick=()=>cerrar(false); aceptar.onclick=()=>cerrar(true); overlay.addEventListener('mousedown',e=>{if(e.target===overlay)cerrar(false);});
-        acciones.append(cancelar,aceptar); caja.append(icono,h,m,d,acciones); overlay.appendChild(caja); document.body.appendChild(overlay); document.addEventListener('keydown',teclas,true); aceptar.focus();
+        acciones.append(cancelar,aceptar); caja.append(icono,h,m,d,acciones); overlay.appendChild(caja); overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay); document.addEventListener('keydown',teclas,true); aceptar.focus();
       });
     }
 
@@ -10601,6 +11833,19 @@ window._spLectorBridge = {
       const actuales = spGet(SP_KEYS.PRODUCTOS);
       const codigos = new Set(productosObjetivo.map(p => String(p && p.codigo)));
       const afectados = actuales.filter(p => codigos.has(String(p && p.codigo)));
+      try {
+        if (afectados.length && typeof window.spRegistrarAlertaAdmin === 'function') {
+          const muestra = afectados.slice(0, 5).map(p => p.desc || p.codigo).join(', ');
+          window.spRegistrarAlertaAdmin(
+            'alertaEliminarProducto',
+            `Eliminación en lote (${afectados.length} producto/s)`,
+            `Productos: ${muestra}${afectados.length > 5 ? ' y ' + (afectados.length - 5) + ' más' : ''}`,
+            {},
+            spCajeroActual
+          );
+          window._spUltimaAuditoriaDirectaTs = Date.now(); if (typeof spSyncGuardarRemoto === 'function' && typeof spSyncActivo === 'function' && spSyncActivo()) { setTimeout(() => { spSyncGuardarRemoto(spSyncPayloadLocal(), true).catch(() => {}); }, 80); }
+        }
+      } catch (e) { console.warn('Auditoria lote:', e); }
       if (!afectados.length) {
         await spMostrarConfirmacionEliminacion({titulo:'Sin productos para eliminar',mensaje:'No hay productos en la selección actual.',textoConfirmar:'Entendido'});
         return;
@@ -10917,12 +12162,14 @@ window._spLectorBridge = {
       const normal = Math.max(0, Number(spPrecioBaseProducto(producto)) || 0);
       if (!producto || q <= 0) return { precio: normal, precioLista: normal, tipo: '', descuentoUnitario: 0, importeFinal: +(q * normal).toFixed(2), unidadesGratis: 0, ahorro: 0 };
       const opciones = [{ tipo: '', importe: q * normal, precio: normal, unidadesGratis: 0 }];
+      const puedeMayoreo = !!window._spAuthMayoreoTemp || (typeof spTienePermiso === 'function' ? spTienePermiso('descuentos', false) : true);
+      const puedePromo = !!window._spAuthPromoTemp || (typeof spTienePermiso === 'function' ? spTienePermiso('aplicarPromos', false) : true);
       const mayorMin = Math.max(0, Number(producto.mayoreoCantidad) || 0);
       const mayor = Math.max(0, Number(producto.mayoreoPrecio) || 0);
-      if (mayorMin > 0 && mayor > 0 && mayor < normal && q >= mayorMin) {
+      if (puedeMayoreo && mayorMin > 0 && mayor > 0 && mayor < normal && q >= mayorMin) {
         opciones.push({ tipo: 'MAYOREO', importe: q * mayor, precio: mayor, unidadesGratis: 0 });
       }
-      if (spPromocionVigente(producto)) {
+      if (puedePromo && spPromocionVigente(producto)) {
         if (producto.promoTipo === 'regalo') {
           const compra = Math.max(0, Math.floor(Number(producto.promoRegaloCompra) || 0));
           const regalo = Math.max(0, Math.floor(Number(producto.promoRegaloCantidad) || 0));
@@ -11441,7 +12688,17 @@ window._spLectorBridge = {
             <td class="num">$${formatearMoneda(Number(p.venta || 0))}</td>
             <td class="center col-stock-alerta">${p.stock}</td>
             <td class="center">${p.granel ? 'Sí' : 'No'}</td>
-            <td class="center"><button type="button" class="btn btn-danger" style="padding:3px 8px;" onclick="event.stopPropagation(); spEliminarProducto(decodeURIComponent('${encodeURIComponent(String(p.codigo))}')); return false;">X</button></td>
+            <td class="center" style="white-space:nowrap;">
+  <button type="button" title="Ingresar o sacar stock" style="background:transparent !important;border:none !important;cursor:pointer;padding:4px 6px;color:#059669 !important;vertical-align:middle;" onclick="event.stopPropagation(); spAbrirModalMovimientoStock(decodeURIComponent('${encodeURIComponent(String(p.codigo))}')); return false;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" style="color:#10b981 !important;stroke:#10b981 !important;" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/><line x1="19" y1="15" x2="19" y2="21"/><line x1="16" y1="18" x2="22" y2="18"/></svg>
+  </button>
+  <button type="button" title="Historial de movimientos de stock" style="background:transparent !important;border:none !important;cursor:pointer;padding:4px 6px;color:#4f46e5 !important;vertical-align:middle;" onclick="event.stopPropagation(); spAbrirHistorialStockProducto(decodeURIComponent('${encodeURIComponent(String(p.codigo))}')); return false;">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#6366f1" style="color:#6366f1 !important;stroke:#6366f1 !important;" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+  </button>
+  <button type="button" title="Eliminar producto" style="background:transparent !important;border:none !important;cursor:pointer;padding:4px 6px;color:#e11d48 !important;vertical-align:middle;" onclick="event.stopPropagation(); spEliminarProducto(decodeURIComponent('${encodeURIComponent(String(p.codigo))}')); return false;">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#ef4444" style="color:#ef4444 !important;stroke:#ef4444 !important;" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+  </button>
+</td>
           </tr>
         `;
       }).join('') + (productos.length > visibles.length
@@ -11807,11 +13064,18 @@ document.addEventListener('keydown',e=>{const o=document.getElementById('sp-comp
       const totalCredito = ventas
         .filter(v => v && String(v.clienteId) === String(clienteId))
         .reduce((total, v) => {
+          const calc = typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(v) : v;
+          const totalNeto = Math.max(0, Number(calc.total ?? v.total) || 0);
+          if (calc.estado === 'DEVUELTA' || totalNeto <= 0) return total;
           const desgloseCred = Number(v?.desglosePago?.credito ?? v?.pagos?.credito ?? v?.montoCredito ?? 0) || 0;
-          if (desgloseCred > 0) return total + desgloseCred;
+          if (desgloseCred > 0) {
+            const totalOrig = Math.max(totalNeto, Number(v.totalOriginal) || 0);
+            const devuelto = Math.max(0, totalOrig - totalNeto);
+            return total + Math.max(0, +(desgloseCred - devuelto).toFixed(2));
+          }
           const fp = String(v?.formaPago || '').toLowerCase();
           if (fp.includes('crédito') || fp.includes('credito') || fp.includes('fiado')) {
-            return total + Math.max(0, Number(v.total) || 0);
+            return total + totalNeto;
           }
           return total;
         }, 0);
@@ -11826,9 +13090,12 @@ document.addEventListener('keydown',e=>{const o=document.getElementById('sp-comp
       return Math.max(0, +(totalCredito - totalAbonos).toFixed(2));
     }
 
-    function spGuardarCliente() {
+    function spGuardarCliente(autorizadoAdmin = false) {
       if(spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('registrarClientes')) return;
+      if (!autorizadoAdmin && !spTienePermiso('registrarClientes', false)) {
+        spTienePermiso('registrarClientes', true, () => spGuardarCliente(true));
+        return;
+      }
       const nombre = document.getElementById('cli-nombre').value.trim();
       const tel = document.getElementById('cli-tel').value.trim();
       const limite = parseFloat(document.getElementById('cli-limite').value) || 0;
@@ -11848,9 +13115,12 @@ document.addEventListener('keydown',e=>{const o=document.getElementById('sp-comp
     }
 
     let spClienteEditandoModalId = null;
-    function spEditarCliente(id) {
+    function spEditarCliente(id, autorizadoAdmin = false) {
       if(spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('registrarClientes')) return;
+      if (!autorizadoAdmin && !spTienePermiso('editarClientes', false)) {
+        spTienePermiso('editarClientes', true, () => spEditarCliente(id, true));
+        return;
+      }
       const clientes = spGet(SP_KEYS.CLIENTES);
       const cli = clientes.find(c => String(c.id) === String(id));
       if (!cli) return;
@@ -11902,9 +13172,12 @@ document.addEventListener('keydown',e=>{const o=document.getElementById('sp-comp
       if(btn){btn.disabled=false;btn.textContent='Guardar cambios';}
     }
 
-    async function spEliminarCliente(id) {
+    async function spEliminarCliente(id, autorizadoAdmin = false) {
       if(spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('registrarClientes')) return;
+      if (!autorizadoAdmin && !spTienePermiso('eliminarClientes', false)) {
+        spTienePermiso('eliminarClientes', true, () => spEliminarCliente(id, true));
+        return;
+      }
       const clientes = spGet(SP_KEYS.CLIENTES);
       const cli = clientes.find(c => String(c.id) === String(id));
       if (!cli) return;
@@ -11930,9 +13203,12 @@ document.addEventListener('keydown',e=>{const o=document.getElementById('sp-comp
       spRenderClientes();
     }
 
-    async function spAbonarCliente(id) {
+    async function spAbonarCliente(id, autorizadoAdmin = false) {
       if (spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('abonarClientes')) return;
+      if (!autorizadoAdmin && !spTienePermiso('abonarClientes', false)) {
+        spTienePermiso('abonarClientes', true, () => spAbonarCliente(id, true));
+        return;
+      }
       const cliente = spGet(SP_KEYS.CLIENTES).find(c => String(c.id) === String(id));
       if (!cliente) {
         await spModalEstadoCuenta({tipo:'info',titulo:'Cliente no encontrado',mensaje:'No se encontró el cliente seleccionado.'});
@@ -12263,7 +13539,7 @@ document.addEventListener('keydown',e=>{const o=document.getElementById('sp-comp
         .saldo{background:#286d3b;color:#fff;font-weight:800;border-radius:8px;padding:9px 11px;font-size:14pt;white-space:nowrap}
         h1{font-size:19pt;margin:10px 0 12px;color:#101827}
         table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.2pt}
-        thead th{font-size:10pt;text-align:left;padding:5px 7px;border-bottom:1.5px solid #777;color:#111;white-space:nowrap}
+        thead th{font-size:10pt;text-align:left;padding:6px 7px;border-bottom:1.5px solid #475569 !important;background:#e2e8f0 !important;background-color:#e2e8f0 !important;color:#0f172a !important;-webkit-text-fill-color:#0f172a !important;white-space:nowrap}
         tbody td{padding:3px 7px;border-bottom:1px solid #d9dde2;vertical-align:top;line-height:1.18;overflow-wrap:anywhere}
         tbody tr:nth-child(even){background:#f1f3f6}
         th:nth-child(1){width:19%}th:nth-child(2){width:10%}th:nth-child(3){width:15%}th:nth-child(4){width:46%}th:nth-child(5){width:10%;text-align:right}
@@ -12398,12 +13674,12 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
             .sp-ec-modal .sp-ec-acciones{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:20px}
             .sp-ec-modal button{min-height:42px;padding:10px 15px;border:1px solid transparent;border-radius:9px;font-size:13px;font-weight:900;cursor:pointer}
             .sp-ec-modal button:disabled{opacity:.4;cursor:not-allowed}
-            .sp-ec-cancelar{background:#334155;color:#e2e8f0;border-color:#64748b!important}
+            .sp-ec-cancelar{background:#334155;color:' + (esOscuro ? '#e2e8f0' : '#0f172a') + ';border-color:#64748b!important}
             .sp-ec-verde{background:#15803d;color:#fff;border-color:#22c55e!important}
             .sp-ec-azul{background:#1d4ed8;color:#fff;border-color:#3b82f6!important}
             .sp-ec-rojo{background:#b91c1c;color:#fff;border-color:#ef4444!important}
             .sp-ec-neutral{background:#475569;color:#fff}
-            .sp-ec-result{margin-top:12px;padding:13px;border:1px solid #475569;border-radius:11px;background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.55}
+            .sp-ec-result{margin-top:12px;padding:13px;border:1px solid #475569;border-radius:11px;background:#0f172a;color:' + (esOscuro ? '#e2e8f0' : '#0f172a') + ';font-size:13px;line-height:1.55}
             .sp-ec-result strong{color:#fff}
             @media(max-width:480px){.sp-ec-modal{padding:18px;border-radius:15px}.sp-ec-modal .sp-ec-acciones{display:grid;grid-template-columns:1fr 1fr}.sp-ec-modal .sp-ec-acciones button{width:100%;padding:9px 7px}}
           `;
@@ -12487,7 +13763,8 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
           if(e.key==='Escape'){e.preventDefault();cerrar(null);}
           else if(e.key==='Enter'&&config.tipo!=='buscar'){const btn=panel.querySelector('[data-accion="aceptar"]');if(btn){e.preventDefault();btn.click();}}
         });
-        document.body.appendChild(overlay);
+        overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
         const foco=panel.querySelector('input,select,button'); if(foco){foco.focus();if(foco.tagName==='INPUT'&&foco.type!=='number')foco.select();}
       });
     }
@@ -12542,7 +13819,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const total=abonos.reduce((a,m)=>a+(Number(m.monto)||0),0), saldo=spCalcularSaldoDeudorCliente(cliente.id,cliente.nombre);
       const w=spCrearDocumentoImpresionModal();
       w.document.write(`<!doctype html><html><head><meta charset="utf-8" /><title>Abonos ${esc(seleccionado.etiqueta)} - ${esc(cliente.nombre)}</title><style>
-      @page{size:A4 landscape;margin:9mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;background:#fff;font-size:10pt}.hoja{width:100%;margin:0 auto}.cabecera{display:flex;justify-content:space-between;gap:18px;margin-bottom:10px}.marca{flex:1}.negocio{font-size:34pt;line-height:1;font-weight:800;color:#14243d;margin:0 0 4px;text-transform:uppercase}.subtitulo{font-size:16pt;font-weight:bold;color:#687887;margin-bottom:5px}.adicional{font-size:9pt;color:#333}.datos{width:265px;display:flex;flex-direction:column;gap:5px}.dato{background:#edf0f4;border-radius:7px;padding:7px 11px;font-size:11pt}.saldo{background:#286d3b;color:#fff;font-weight:800;border-radius:8px;padding:9px 11px;font-size:14pt}h1{font-size:19pt;margin:10px 0 12px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.2pt}th{text-align:left;padding:5px 7px;border-bottom:1.5px solid #777}td{padding:4px 7px;border-bottom:1px solid #d9dde2;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f1f3f6}th:nth-child(1){width:19%}th:nth-child(2){width:15%}th:nth-child(3){width:16%}th:nth-child(4){width:40%}th:nth-child(5){width:10%;text-align:right}.importe{text-align:right;white-space:nowrap}.total-mes{text-align:right;font-weight:bold;margin-top:8px}.pie{text-align:center;margin-top:14px;font-size:9pt}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><main class="hoja"><header class="cabecera"><div class="marca"><div class="negocio">${nombre}</div><div class="subtitulo">${subt}</div>${adicional?`<div class="adicional">${adicional}</div>`:''}</div><aside class="datos"><div class="dato">Cliente: <b>${esc(cliente.nombre)}</b></div><div class="dato">Período: <b>${esc(seleccionado.etiqueta)}</b></div><div class="dato">Abonos: <b>${abonos.length}</b></div><div class="saldo">SALDO A ABONAR: ${fmt(saldo)}</div></aside></header><h1>Estado de Abonos de Cuenta Corriente</h1><table><thead><tr><th>Fecha / Hora</th><th>Comprobante</th><th>Cajero</th><th>Detalle del Abono</th><th>Importe</th></tr></thead><tbody>${filas}</tbody></table><div class="total-mes">Total abonado en ${esc(seleccionado.etiqueta)}: ${fmt(total)}</div><footer class="pie">${final||'Registro de abonos de Cuenta Corriente (Crédito)'}</footer></main><script>window.onload=()=>setTimeout(()=>window.print(),200);<\/script>
+      @page{size:A4 landscape;margin:9mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;background:#fff;font-size:10pt}.hoja{width:100%;margin:0 auto}.cabecera{display:flex;justify-content:space-between;gap:18px;margin-bottom:10px}.marca{flex:1}.negocio{font-size:34pt;line-height:1;font-weight:800;color:#14243d;margin:0 0 4px;text-transform:uppercase}.subtitulo{font-size:16pt;font-weight:bold;color:#687887;margin-bottom:5px}.adicional{font-size:9pt;color:#333}.datos{width:265px;display:flex;flex-direction:column;gap:5px}.dato{background:#edf0f4;border-radius:7px;padding:7px 11px;font-size:11pt}.saldo{background:#286d3b;color:#fff;font-weight:800;border-radius:8px;padding:9px 11px;font-size:14pt}h1{font-size:19pt;margin:10px 0 12px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.2pt}tr{break-inside:avoid;page-break-inside:avoid}th{text-align:left;padding:4px 6px;border-bottom:1.5px solid #777}td{padding:3px 6px;border-bottom:1px solid #d9dde2;font-size:8.6pt;vertical-align:top;overflow-wrap:anywhere}tbody tr:nth-child(even){background:#f1f3f6}th:nth-child(1){width:19%}th:nth-child(2){width:15%}th:nth-child(3){width:16%}th:nth-child(4){width:40%}th:nth-child(5){width:10%;text-align:right}.importe{text-align:right;white-space:nowrap}.total-mes{text-align:right;font-weight:bold;margin-top:8px}.pie{text-align:center;margin-top:14px;font-size:9pt}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><main class="hoja"><header class="cabecera"><div class="marca"><div class="negocio">${nombre}</div><div class="subtitulo">${subt}</div>${adicional?`<div class="adicional">${adicional}</div>`:''}</div><aside class="datos"><div class="dato">Cliente: <b>${esc(cliente.nombre)}</b></div><div class="dato">Período: <b>${esc(seleccionado.etiqueta)}</b></div><div class="dato">Abonos: <b>${abonos.length}</b></div><div class="saldo">SALDO A ABONAR: ${fmt(saldo)}</div></aside></header><h1>Estado de Abonos de Cuenta Corriente</h1><table><thead><tr><th>Fecha / Hora</th><th>Comprobante</th><th>Cajero</th><th>Detalle del Abono</th><th>Importe</th></tr></thead><tbody>${filas}</tbody></table><div class="total-mes">Total abonado en ${esc(seleccionado.etiqueta)}: ${fmt(total)}</div><footer class="pie">${final||'Registro de abonos de Cuenta Corriente (Crédito)'}</footer></main><script>window.onload=()=>setTimeout(()=>window.print(),200);<\/script>
 <style id="sp-ajustes-exclusivos-movil-768">
 @media (max-width: 768px) {
   /* Encabezado: reflujo en móvil, sin afectar escritorio */
@@ -12619,9 +13896,12 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       w.document.close();
     }
 
-    async function spAbonarDesdeEstadoCliente() {
+    async function spAbonarDesdeEstadoCliente(autorizadoAdmin = false) {
       if (spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('abonarClientes')) return;
+      if (!autorizadoAdmin && !spTienePermiso('abonarClientes', false)) {
+        spTienePermiso('abonarClientes', true, () => spAbonarDesdeEstadoCliente(true));
+        return;
+      }
       const cliente = window.spClienteEstadoActual;
       if (!cliente) return;
       const saldoActual = spCalcularSaldoDeudorCliente(cliente.id, cliente.nombre);
@@ -12653,6 +13933,15 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
         saldoAnterior: spCalcularSaldoDeudorCliente(cliente.id, cliente.nombre),
         saldoRestante: Math.max(0, +(spCalcularSaldoDeudorCliente(cliente.id, cliente.nombre)-monto).toFixed(2))
       };
+      if (typeof window.spRegistrarAlertaAdmin === 'function') {
+        window.spRegistrarAlertaAdmin(
+          'alertaAbonoCliente',
+          'Abono de cliente: ' + String(cliente.nombre || '') + ' ($' + Number(monto || 0).toFixed(2) + ')',
+          'Forma de pago: ' + String(formaPago || '') + ' · Saldo restante: $' + Number(pagoRegistrado.saldoRestante || 0).toFixed(2),
+          { clienteId: cliente.id, clienteNombre: cliente.nombre, monto, formaPago, saldoRestante: pagoRegistrado.saldoRestante, idAbono: pagoRegistrado.id },
+          spCajeroActual
+        );
+      }
       if (spSyncActivo()) {
         if (!navigator.onLine && !spSyncEsWifiLocal()) {
           await spModalEstadoCuenta({tipo:'info',titulo:'Sin conexión',mensaje:'No se puede registrar el abono sin internet mientras Multicaja está activa. No se modificó la deuda.'});
@@ -12701,9 +13990,12 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       if (imprimir) spImprimirComprobanteAbonoCliente(pagoRegistrado, cli || cliente);
     }
 
-    async function spLiquidarAdeudoCliente() {
+    async function spLiquidarAdeudoCliente(autorizadoAdmin = false) {
       if (spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('abonarClientes')) return;
+      if (!autorizadoAdmin && !spTienePermiso('abonarClientes', false)) {
+        spTienePermiso('abonarClientes', true, () => spLiquidarAdeudoCliente(true));
+        return;
+      }
       const cliente = window.spClienteEstadoActual;
       if (!cliente) return;
       const saldoActual = spCalcularSaldoDeudorCliente(cliente.id, cliente.nombre);
@@ -12731,6 +14023,15 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       };
       movs.push(pago);
       spSet(SP_KEYS.MOVIMIENTOS, movs);
+      if (typeof window.spRegistrarAlertaAdmin === 'function') {
+        window.spRegistrarAlertaAdmin(
+          'alertaAbonoCliente',
+          'Liquidación de cuenta: ' + String(cliente.nombre || '') + ' ($' + Number(saldoActual || 0).toFixed(2) + ')',
+          'Forma de pago: ' + String(datos.formaPago || '') + ' · Deuda saldada ($0.00)',
+          { clienteId: cliente.id, clienteNombre: cliente.nombre, monto: saldoActual, formaPago: datos.formaPago, saldoRestante: 0, idAbono: pago.id },
+          spCajeroActual
+        );
+      }
       spRenderClientes();
       spVerEstadoCuentaCliente(cliente.id);
       const imprimir = await spModalEstadoCuenta({
@@ -13277,9 +14578,13 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
     // =========================================================================
     let spMovimientoCajaPendiente = null;
 
-    function spRegistrarMovimientoCaja(tipo) {
+    function spRegistrarMovimientoCaja(tipo, autorizadoAdmin = false) {
       if (spVisorBloquearOperacion()) return;
-      if (!spTienePermiso('movimientosCaja')) return;
+      const claveMov = String(tipo || '').toUpperCase() === 'ENTRADA' ? 'registrarEntradas' : 'registrarSalidas';
+      if (!autorizadoAdmin && !spTienePermiso(claveMov, false) && !spTienePermiso('movimientosCaja', false)) {
+        spTienePermiso(claveMov, true, () => spRegistrarMovimientoCaja(tipo, true));
+        return;
+      }
       // Administrador: asegurar que el movimiento quede asociado a su turno administrativo.
       // Los cajeros conservan el flujo original de su turno.
       let turnoMovimientoId = spTurnoActualId;
@@ -13330,12 +14635,43 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
         return;
       }
       const { tipo, turnoMovimientoId } = spMovimientoCajaPendiente;
-      const concepto = (conceptoInput && conceptoInput.value.trim()) || 'Sin concepto';
+      const overlayMov = document.getElementById('sp-mov-caja-overlay');
+      const esTransferencia = (overlayMov && overlayMov.dataset.spMedioSeleccionado === 'transferencia');
+      let concepto = (conceptoInput && conceptoInput.value.trim()) || (esTransferencia ? 'Transferencia' : 'Sin concepto');
+      if (esTransferencia && !/\[DIGITAL\]/i.test(concepto)) {
+        concepto = `${concepto} [DIGITAL]`;
+      }
       const movs = spGet(SP_KEYS.MOVIMIENTOS);
       const ahoraMovimiento = new Date();
-      const idMovimiento = 'MOV-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : (ahoraMovimiento.getTime() + '-' + Math.random().toString(36).slice(2, 11)));
-      movs.push({ id: idMovimiento, fechaISO: spFechaLocalISO(ahoraMovimiento), hora: ahoraMovimiento.toLocaleTimeString(), tipo, monto, concepto, usuario: spCajeroActual, cajero: spCajeroActual, turnoId: turnoMovimientoId });
+      const idMovimiento = 'MOV-' + (window.crypto && window.crypto.randomUUID ? crypto.randomUUID() : (ahoraMovimiento.getTime() + '-' + Math.random().toString(36).slice(2, 11)));
+      movs.push({
+        id: idMovimiento,
+        fechaISO: spFechaLocalISO(ahoraMovimiento),
+        hora: ahoraMovimiento.toLocaleTimeString(),
+        tipo,
+        monto,
+        concepto,
+        medio: esTransferencia ? 'transferencia' : 'efectivo',
+        forma: esTransferencia ? 'Transferencia' : 'Efectivo',
+        usuario: spCajeroActual,
+        cajero: spCajeroActual,
+        turnoId: turnoMovimientoId
+      });
       spSet(SP_KEYS.MOVIMIENTOS, movs);
+      if (overlayMov) overlayMov.dataset.spMedioSeleccionado = 'efectivo';
+      // Aviso independiente del permiso operativo: solo consulta el switch "Alertas al Administrador".
+      if (typeof window.spRegistrarAlertaAdmin === 'function') {
+        const esEntrada = String(tipo || '').toUpperCase() === 'ENTRADA';
+        const tipoAlerta = esEntrada ? 'alertaEntradaEfectivo' : 'alertaSalidaEfectivo';
+        const montoFmt = Number(monto).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        window.spRegistrarAlertaAdmin(
+          tipoAlerta,
+          (esEntrada ? 'Entrada de efectivo (F7): +$' : 'Salida de efectivo (F8): -$') + montoFmt,
+          'Cajero: ' + String(spCajeroActual || 'Cajero') + ' · Monto: $' + montoFmt + ' · Concepto: ' + concepto,
+          { movimientoId: idMovimiento, monto: Number(monto), concepto, movimientoTipo: esEntrada ? 'ENTRADA' : 'SALIDA' },
+          spCajeroActual
+        );
+      }
       spCancelarMovimientoCaja();
       spRenderCorte();
     }
@@ -13440,6 +14776,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
         : null;
       if (!turno) turno = caja.turnos.find(t => t && !t.cerrado && t.corteAdministrador && String(t.usuario ?? t.cajero ?? '') === usuarioExacto) || null;
       if (!turno) {
+        if (!spTurnoActualId) return null;
         const ahora = new Date();
         const idUnico = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
         turno = { id: 'ADMIN-T' + ahora.getTime() + '-' + idUnico, usuario: usuarioExacto, cajero: usuarioExacto, fechaISO: spFechaLocalISO(ahora), fondoInicial: Number(fondoInicialNuevo) || 0, abiertoEn: ahora.toLocaleString(), inicioTs: ahora.getTime(), cerrado: false, corteAdministrador: true, adminCapturaLegacy: true };
@@ -13473,6 +14810,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
         turno = caja.turnoActivo;
       }
       if (!turno) {
+        if (!spTurnoActualId) return null;
         const ahora = new Date();
         let sesion = null;
         try { sesion = JSON.parse(localStorage.getItem('sp_sesion_activa') || 'null'); } catch (e) {}
@@ -13492,7 +14830,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       if (!caja.turnoActivo || caja.turnoActivo.cerrado || String(caja.turnoActivo.id) !== String(turno.id)) {
         caja.turnoActivo = turno;
       }
-      caja.cerrada = false; if (typeof window.spReiniciarVentaPrevia === 'function') window.spReiniciarVentaPrevia();
+      caja.cerrada = false;
       spTurnoActualId = turno.id;
       spFondoInicialActual = Number(turno.fondoInicial) || 0;
       spAsegurarInicioTurnoGuardado(turno);
@@ -13512,6 +14850,28 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       return 'efectivo';
     }
 
+    function spMontoCreditoVentaCorte(venta) {
+      const v = typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(venta) : venta;
+      if (!v || v.estado === 'DEVUELTA' || !(Number(v.total) > 0)) return 0;
+      if (v.desglosePago && typeof v.desglosePago === 'object') {
+        return +(Number(v.desglosePago.credito) || 0).toFixed(2);
+      }
+      if (typeof spClasificarFormaPagoCorte === 'function' && spClasificarFormaPagoCorte(v) === 'credito') {
+        return +(Number(v.total) || 0).toFixed(2);
+      }
+      return 0;
+    }
+    function spNombreClienteVentaCorte(venta) {
+      if (!venta) return 'Cliente sin nombre';
+      if (venta.clienteNombre) return String(venta.clienteNombre);
+      if (venta.cliente && typeof venta.cliente === 'string') return venta.cliente;
+      if (venta.cliente && venta.cliente.nombre) return String(venta.cliente.nombre);
+      if (venta.clienteId != null && typeof spGet === 'function' && typeof SP_KEYS !== 'undefined') {
+        const cli = (spGet(SP_KEYS.CLIENTES) || []).find(c => String(c.id) === String(venta.clienteId));
+        if (cli && cli.nombre) return String(cli.nombre);
+      }
+      return 'Cliente sin nombre';
+    }
     function spCalcularDesglosePagosCorte(ventas) {
       // Acumular en centavos evita diferencias de redondeo entre métodos y
       // garantiza que las cuatro filas sumen exactamente las ventas netas.
@@ -13716,23 +15076,59 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
               return `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:5px;color:${color};"><span><strong>${esEntrada ? 'ENTRADA' : 'SALIDA'}:</strong> ${escaparResumenMovimiento(m.concepto || m.motivo || 'Sin concepto')}<br/><small>${escaparResumenMovimiento(m.hora || '')}</small></span><strong style="white-space:nowrap;">${esEntrada ? '+' : '−'} $ ${formatearMoneda(Number(m.monto || 0))}</strong></div>`;
             }).join('')}</div>`
           : '';
+        const ventasCreditoResumen = (Array.isArray(d.ventasActivas) ? d.ventasActivas : []).map(v => ({ v, montoCred: spMontoCreditoVentaCorte(v) })).filter(x => x.montoCred > 0);
+        const detalleCreditoResumen = ventasCreditoResumen.length
+          ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid #cbd5e1;"><strong>DETALLE DE CRÉDITO / FIADO</strong>${ventasCreditoResumen.map(({ v, montoCred: mc }) => {
+              const cliNombre = escaparResumenMovimiento(spNombreClienteVentaCorte(v));
+              const horaVenta = escaparResumenMovimiento(v.hora || '');
+              const montoCred = formatearMoneda(mc);
+              return `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:5px;"><span><strong>${cliNombre}</strong><br/><small>${horaVenta}</small></span><strong style="white-space:nowrap;">$ ${montoCred}</strong></div>`;
+            }).join('')}</div>`
+          : '';
+        const ocultarCiego = typeof spOcultarEsperadoCajaActual === 'function' && spOcultarEsperadoCajaActual();
+        const fmtCiego = (val, prefijo = '$ ') => ocultarCiego ? '••••••' : prefijo + formatearMoneda(Number(val || 0));
+        let entEfCorte = 0, salEfCorte = 0, entDigCorte = 0, salDigCorte = 0;
+        (Array.isArray(d.movimientos) ? d.movimientos : []).forEach(m => {
+          const tipoM = String(m.tipo || '').toUpperCase();
+          const esDigM = /digital|transf|qr|tarj|mp|mercado/.test(String(m.medio || m.forma || m.cuenta || '').toLowerCase()) || /\[DIGITAL\]/i.test(String(m.concepto || m.motivo || ''));
+          if (tipoM === 'ENTRADA') { if (esDigM) entDigCorte += Number(m.monto || 0); else entEfCorte += Number(m.monto || 0); }
+          if (tipoM === 'SALIDA')  { if (esDigM) salDigCorte += Number(m.monto || 0); else salEfCorte += Number(m.monto || 0); }
+        });
+        const fondoIniDigCorte = Number(d.turno && d.turno.fondoInicialDigital !== undefined ? d.turno.fondoInicialDigital : (localStorage.getItem('sp_fondo_proximo_turno_digital') ?? 0)) || 0;
+        let ventasQrCorte = 0;
+        (Array.isArray(d.ventasActivas) ? d.ventasActivas : []).forEach(v => {
+          const fp = String(v && (v.formaPago || v.metodoPago || v.forma_pago) || '').toLowerCase();
+          if (fp.includes('qr')) {
+            const montoTr = (v.desglosePago && typeof v.desglosePago === 'object') ? Number(v.desglosePago.transferencia || 0) : Number(v.total || 0);
+            ventasQrCorte += montoTr;
+          }
+        });
+        ventasQrCorte = +ventasQrCorte.toFixed(2);
+        const ventasTransfSoloCorte = +Math.max(0, Number(d.transferencia || 0) - ventasQrCorte).toFixed(2);
+        const efEsperadoCorte = +(Number(d.fondoInicial || 0) + Number(d.efectivo || 0) + entEfCorte - salEfCorte - Number(d.totalDevuelto || 0)).toFixed(2);
+        const digEsperadoCorte = +(fondoIniDigCorte + Number(d.transferencia || 0) + Number(d.tarjeta || 0) + entDigCorte - salDigCorte).toFixed(2);
         resumen.innerHTML = `
           <div style="text-align:center;font-weight:bold;margin-bottom:10px;">CORTE DE CAJA - ${spObtenerNombreNegocio().toUpperCase()}<br/>Fecha: ${d.hoy}<br/>Cajero: ${d.cajeroCaja}<br/>Estado: ${d.turno.cerrado ? 'CERRADO' : 'ABIERTO'}</div>
           <div class="corte-row"><span>Tickets activos:</span><span>${d.ventasActivas.length}</span></div>
-          <div class="corte-row"><span>(+) Fondo inicial:</span><span>$ ${formatearMoneda(d.fondoInicial)}</span></div>
-          <div class="corte-row"><span>${spEtiquetaPagoVisual('Efectivo')}:</span><span>$ ${formatearMoneda(d.efectivo)}</span></div>
-          <div class="corte-row"><span>${spEtiquetaPagoVisual('Tarjeta')}:</span><span>$ ${formatearMoneda(d.tarjeta)}</span></div>
-          <div class="corte-row"><span>${spEtiquetaPagoVisual('Transferencia')}:</span><span>$ ${formatearMoneda(d.transferencia)}</span></div>
-          <div class="corte-row"><span>(+) Entradas:</span><span>$ ${formatearMoneda(d.entradas)}</span></div>
-          <div class="corte-row"><span>(-) Salidas:</span><span>$ ${formatearMoneda(d.salidas)}</span></div>
-          <div class="corte-row"><span>${spEtiquetaPagoVisual('Crédito')}:</span><span>$ ${formatearMoneda(d.credito)}</span></div>
-          <div class="corte-row"><span>Devoluciones:</span><span>$ ${formatearMoneda(d.totalDevuelto)}</span></div>
-          <div class="corte-row"><span>VENTAS NETAS DEL TURNO:</span><strong>$ ${formatearMoneda(d.totalVendido)}</strong></div>
-          <div class="corte-row"><span>(-) Costo de mercadería vendida:</span><span>$ ${formatearMoneda(d.costoMercaderia)}</span></div>
-          <div class="corte-row corte-total corte-ganancia"><span>GANANCIA BRUTA DEL DÍA:</span><span>$ ${formatearMoneda(d.gananciaBruta)}</span></div>
+          <div class="corte-row"><span>(+) Fondo inicial:</span><span>${fmtCiego(d.fondoInicial)}</span></div>
+          <div class="corte-row"><span>Fondo inicial digital:</span><span>${fmtCiego(fondoIniDigCorte)}</span></div>
+          <div class="corte-row"><span>${spEtiquetaPagoVisual('Efectivo')}:</span><span>${fmtCiego(d.efectivo)}</span></div>
+          <div class="corte-row"><span>${spEtiquetaPagoVisual('Tarjeta')}:</span><span>${fmtCiego(d.tarjeta)}</span></div>
+          <div class="corte-row"><span>${spEtiquetaPagoVisual('Transferencia')}:</span><span>${fmtCiego(ventasTransfSoloCorte)}</span></div>
+          <div class="corte-row"><span>QR / Billetera:</span><span>${fmtCiego(ventasQrCorte)}</span></div>
+          <div class="corte-row"><span>(+) Entradas efectivo:</span><span>${fmtCiego(entEfCorte)}</span></div>
+          <div class="corte-row"><span>(-) Salidas efectivo:</span><span>${fmtCiego(salEfCorte)}</span></div>
+          <div class="corte-row"><span>(+) Entradas digitales:</span><span>${fmtCiego(entDigCorte)}</span></div>
+          <div class="corte-row"><span>(-) Salidas digitales:</span><span>${fmtCiego(salDigCorte)}</span></div>
+          <div class="corte-row"><span>${spEtiquetaPagoVisual('Crédito')}:</span><span>${fmtCiego(d.credito)}</span></div>
+          <div class="corte-row"><span>Devoluciones:</span><span>${fmtCiego(d.totalDevuelto)}</span></div>
+          <div class="corte-row"><span>VENTAS NETAS DEL TURNO:</span><strong>${fmtCiego(d.totalVendido)}</strong></div>
+          <div class="corte-row"><span>(-) Costo de mercadería vendida:</span><span>${fmtCiego(d.costoMercaderia)}</span></div>
+          <div class="corte-row corte-total corte-ganancia"><span>GANANCIA BRUTA DEL DÍA:</span><span>${fmtCiego(d.gananciaBruta)}</span></div>
           ${d.costosEstimados || d.itemsSinCosto ? `<small class="corte-nota-costos">Aviso: ${d.costosEstimados} línea(s) calculada(s) con costo actual del catálogo por ser tickets antiguos; ${d.itemsSinCosto} línea(s) sin costo registrado.</small>` : ''}
-          <div class="corte-row corte-total"><span>EFECTIVO ESPERADO:</span><span>$ ${formatearMoneda(d.totalCaja)}</span></div>
-          ${detalleMovimientosResumen}`;
+          <div class="corte-row corte-total"><span>EFECTIVO ESPERADO:</span><span>${ocultarCiego ? "•••••• (Oculto)" : "$ " + formatearMoneda(efEsperadoCorte)}</span></div>
+          <div class="corte-row corte-total"><span>SALDO DIGITAL ESPERADO:</span><span>${ocultarCiego ? "•••••• (Oculto)" : "$ " + formatearMoneda(digEsperadoCorte)}</span></div>
+          ${detalleMovimientosResumen}${detalleCreditoResumen}`;
       }
       const tbody = document.getElementById('tabla-ventas-corte');
       tbody.innerHTML = '';
@@ -13740,7 +15136,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const filasCorte = [];
       d.ventasHoy.map(spVentaNetaCalculadaParaCorte).forEach(v => {
         const estadoCorte = v.estado === 'DEVUELTA' ? 'DEVUELTA' : (Number(v.total) < Number(v.totalOriginal || v.total) && (v.items||[]).some(it=>Number(it.cantDevuelta)>0) ? 'DEV. PARCIAL' : v.estado);
-        filasCorte.push(`<tr><td>#${escaparFilaCorte(spTicketNumeroVisible(v))}</td><td>${escaparFilaCorte(v.hora || '')}</td><td>${spEtiquetaPagoVisual(v.formaPago)}</td><td class="num">$${formatearMoneda(Number(v.total))}</td><td>${escaparFilaCorte(estadoCorte || '')}</td></tr>`);
+        filasCorte.push(`<tr><td>#${escaparFilaCorte(spTicketNumeroVisible(v))}</td><td>${escaparFilaCorte(v.hora || '')}</td><td>${spEtiquetaPagoVisual(v.formaPago)}</td><td class="num">${(typeof spOcultarEsperadoCajaActual === "function" && spOcultarEsperadoCajaActual()) ? "••••••" : "$" + formatearMoneda(Number(v.total))}</td><td>${escaparFilaCorte(estadoCorte || '')}</td></tr>`);
       });
       (Array.isArray(d.movimientos) ? d.movimientos : []).forEach(m => {
         const esEntrada = String(m.tipo || '').toUpperCase() === 'ENTRADA';
@@ -13768,9 +15164,15 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
         const pendientes = spObtenerTurnosPendientesCierreAdministrador();
         btnTodas.style.display = spEsAdministrador() && pendientes.length ? '' : 'none';
         btnTodas.textContent = `🔒 Administrador: cerrar cajas pendientes (${pendientes.length})`;
+        const btnPcs = document.getElementById('btn-admin-pcs-conectadas');
+        if (btnPcs) {
+          btnPcs.style.display = (typeof spEsAdministrador === 'function' && spEsAdministrador() && typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal()) ? 'inline-flex' : 'none';
+        }
       }
-      spRenderHistorialCortes();
-      spRenderCorteMensual();
+      setTimeout(() => {
+        spRenderHistorialCortes();
+        spRenderCorteMensual();
+      }, 0);
     }
 
     function spActualizarFiltroUsuariosCortes(cortes) {
@@ -13852,7 +15254,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       });
 
       document.getElementById('historial-cortes').innerHTML = historial.length
-        ? historial.map(c=>`<div style="padding:9px;border-bottom:1px solid #ddd;"><strong>${c.cajero}</strong> | ${c.fechaISO} | ${c.horaCierre}<br/>Tickets: ${c.tickets} | Ganancia bruta: $${formatearMoneda(Number(c.gananciaBruta || 0))} | Efectivo esperado: ${spOcultarEsperadoCajaActual() ? '•••••• (Oculto)' : '$' + formatearMoneda(Number(c.totalCaja))}<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;"><button class="btn btn-secondary" onclick="spImprimirCorteGuardado('${c.id}',null,'resumen')">🖨 Reimprimir Resumen</button><button class="btn btn-primary" onclick="spImprimirCorteGuardado('${c.id}',null,'detallado')">📋 Reimprimir Detallado</button></div></div>`).join('')
+        ? historial.map(c=>`<div style="padding:9px;border-bottom:1px solid #ddd;"><strong>${c.cajero}</strong> | ${c.fechaISO} | ${c.horaCierre}<br/>Tickets: ${c.tickets} | Ganancia bruta: ${spOcultarEsperadoCajaActual() ? "••••••" : "$" + formatearMoneda(Number(c.gananciaBruta || 0))} | Efectivo esperado: ${spOcultarEsperadoCajaActual() ? '•••••• (Oculto)' : '$' + formatearMoneda(Number(c.totalCaja))}<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;"><button class="btn btn-secondary" onclick="spImprimirCorteGuardado('${c.id}',null,'resumen')">🖨 Reimprimir Resumen</button><button class="btn btn-primary" onclick="spImprimirCorteGuardado('${c.id}',null,'detallado')">📋 Reimprimir Detallado</button></div></div>`).join('')
         : 'Aún no hay cortes de caja para este usuario.';
     }
 
@@ -13925,7 +15327,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const excluidos = spObtenerCajerosExcluidosReporteMensual().map(x=>x.toLowerCase());
       const nombres = new Map();
       cortes.forEach(c => { if (c && c.cajero && !excluidos.includes(String(c.cajero).toLowerCase())) nombres.set(String(c.cajero).toLowerCase(), String(c.cajero)); });
-      selector.innerHTML = '<option value="__TODOS__">Todos los cajeros</option>';
+      selector.innerHTML = '<option value="__TODOS__">Cajero: Todos</option>';
       Array.from(nombres.values()).sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).forEach(nombre => {
         const op = document.createElement('option'); op.value = nombre; op.textContent = nombre; selector.appendChild(op);
       });
@@ -13967,16 +15369,18 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
 
       const ventasPeriodo = (spGet(SP_KEYS.VENTAS) || []).filter(v => {
         if (spCajeroEstaExcluidoReporteMensual(v.cajero)) return false;
-        const usuarioPermitido = (spEsAdministrador() ||
+        const puedeVerTodos = spEsAdministrador() || spTienePermiso('reporteMensualTodosCajeros', false);
+        const usuarioPermitido = (puedeVerTodos ||
           String(v.cajero || '').toLowerCase() === String(spCajeroActual || '').toLowerCase()) &&
           (cajeroFiltro === '__TODOS__' ||
           String(v.cajero || '').toLowerCase() === String(cajeroFiltro).toLowerCase());
-        return dentroPeriodo(v.fechaISO) && usuarioPermitido && spVentaVisibleEnHistorial(v);
+        return dentroPeriodo(v.fechaISO) && usuarioPermitido && !v.anulada && String(v.estado || '').toLowerCase() !== 'anulada';
       });
 
       const cortes = spNormalizarCaja().cortes.filter(c => {
         if (spCajeroEstaExcluidoReporteMensual(c.cajero)) return false;
-        const usuarioPermitido = (spEsAdministrador() ||
+        const puedeVerTodos = spEsAdministrador() || spTienePermiso('reporteMensualTodosCajeros', false);
+        const usuarioPermitido = (puedeVerTodos ||
           String(c.cajero || '').toLowerCase() === String(spCajeroActual || '').toLowerCase()) &&
           (cajeroFiltro === '__TODOS__' ||
           String(c.cajero || '').toLowerCase() === String(cajeroFiltro).toLowerCase());
@@ -14079,7 +15483,23 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const rango = spRangoPeriodoRentabilidad(periodo, fechaBase);
       const todosCortes = spNormalizarCaja().cortes.filter(c=>!String(c.id||'').startsWith('TEMP-'));
       spActualizarFiltroCajeroRentabilidad(todosCortes);
-      const cajero = document.getElementById('filtro-cajero-rentabilidad')?.value || '__TODOS__';
+      const selCajero = document.getElementById('filtro-cajero-rentabilidad');
+      const puedeVerTodosRep = spEsAdministrador() || spTienePermiso('reporteMensualTodosCajeros', false);
+      if (selCajero) {
+        if (!puedeVerTodosRep && spCajeroActual) {
+          if (![...selCajero.options].some(o => o.value.toLowerCase() === String(spCajeroActual).toLowerCase())) {
+            const opt = document.createElement('option');
+            opt.value = spCajeroActual;
+            opt.textContent = spCajeroActual;
+            selCajero.appendChild(opt);
+          }
+          selCajero.value = spCajeroActual;
+          selCajero.disabled = true;
+        } else {
+          selCajero.disabled = false;
+        }
+      }
+      const cajero = puedeVerTodosRep ? (selCajero?.value || '__TODOS__') : (spCajeroActual || '__TODOS__');
       const r = spObtenerResumenMensual(inputMes.value, cajero, rango.desde, rango.hasta);
       if (window.spRenderMediosPagoIntegrado) window.spRenderMediosPagoIntegrado(r._ventasPeriodo || []);
       const etiquetaPeriodo = periodo === 'mes'
@@ -14105,13 +15525,243 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
           <div><span>SOBRANTES DE CAJA ACUMULADOS</span><strong>${spFormatoDinero(r.sobrantes)}</strong></div>
           <div><span>BALANCE DE ARQUEO <span class="balance-arqueo-ayuda" title="${SP_TEXTO_AYUDA_BALANCE_ARQUEO}" aria-label="${SP_TEXTO_AYUDA_BALANCE_ARQUEO}">?</span><small class="balance-arqueo-subtitulo">Resultado neto del cierre de caja (Sobrantes − Faltantes). Ideal: $0,00.</small></span><strong class="${spClaseBalanceArqueo(r.balanceArqueo)}">${spFormatoDinero(r.balanceArqueo)}</strong></div>
         </div>
+        ${(() => {
+          const fmtM = v => '$' + Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const leerM = k => {
+            try {
+              const v = typeof spGet === 'function' ? spGet(k) : null;
+              if (Array.isArray(v)) return v;
+              const raw = localStorage.getItem(k);
+              const p = raw ? JSON.parse(raw) : [];
+              return Array.isArray(p) ? p : [];
+            } catch (_) { return []; }
+          };
+
+          // 1. Clientes (Cuentas por Cobrar) usando spCalcularSaldoDeudorCliente
+          const clis = leerM(typeof SP_KEYS === 'object' && SP_KEYS.CLIENTES ? SP_KEYS.CLIENTES : 'sp_clientes');
+          let totCobrar = 0, cantCliDeuda = 0;
+          clis.forEach(c => {
+            if (!c) return;
+            const saldo = typeof spCalcularSaldoDeudorCliente === 'function'
+              ? Number(spCalcularSaldoDeudorCliente(c.id, c.nombre) || 0)
+              : Number(c.saldo || 0);
+            if (saldo > 0.01) { totCobrar += saldo; cantCliDeuda++; }
+          });
+
+          // 2. Proveedores (Cuentas por Pagar) usando spF4LeerProveedores y spF4SaldoProveedor
+          let totPagar = 0, cantProvDeuda = 0;
+          if (typeof spF4LeerProveedores === 'function' && typeof spF4SaldoProveedor === 'function') {
+            const provs = spF4LeerProveedores() || [];
+            provs.forEach(p => {
+              if (!p || !p.nombre) return;
+              const saldoP = Number(spF4SaldoProveedor(p.nombre) || 0);
+              if (saldoP > 0.01) { totPagar += saldoP; cantProvDeuda++; }
+            });
+          }
+
+          // 3. Consumo de Usuarios
+          const ctasCons = leerM('sp_consumo_cuentas_v1');
+          const tksCons = leerM('sp_consumos_propios_v1');
+          const absCons = leerM('sp_abonos_consumo_usuarios_v1');
+          let totConsumo = 0, cantUsrDeuda = 0;
+          ctasCons.forEach(u => {
+            if (!u || !u.nombre) return;
+            const low = String(u.nombre).trim().toLowerCase();
+            const c = tksCons.filter(t => String(t.usuarioId) === String(u.id) || String(t.usuario || '').trim().toLowerCase() === low)
+              .reduce((s, t) => s + Number(t.costoTotal ?? t.total ?? 0), 0);
+            const a = absCons.filter(x => String(x.usuarioId) === String(u.id) || String(x.usuario || '').trim().toLowerCase() === low)
+              .reduce((s, x) => s + Number(x.monto || 0), 0);
+            const sal = Math.max(0, +(c - a).toFixed(2));
+            if (sal > 0.01) { totConsumo += sal; cantUsrDeuda++; }
+          });
+
+          return `
+            <div class="reporte-mensual-indicadores sp-indicadores-cuentas-3col" style="margin-top:8px;">
+              <div style="border-left:4px solid #2563eb;">
+                <span>👥 CLIENTES (CUENTAS POR COBRAR)<small style="display:block;font-weight:500;opacity:0.78;text-transform:none;margin-top:1px;">${cantCliDeuda} cliente(s) con saldo pendiente</small></span>
+                <strong style="color:#2563eb;">${fmtM(totCobrar)}</strong>
+              </div>
+              <div style="border-left:4px solid #f59e0b;">
+                <span>🚚 PROVEEDORES (CUENTAS POR PAGAR)<small style="display:block;font-weight:500;opacity:0.78;text-transform:none;margin-top:1px;">${cantProvDeuda} proveedor(es) con saldo a pagar</small></span>
+                <strong style="color:#d97706;">${fmtM(totPagar)}</strong>
+              </div>
+              <div style="border-left:4px solid #10b981;">
+                <span>👤 CONSUMO DE USUARIOS<small style="display:block;font-weight:500;opacity:0.78;text-transform:none;margin-top:1px;">${cantUsrDeuda} usuario(s) con consumo pendiente</small></span>
+                <strong style="color:#059669;">${fmtM(totConsumo)}</strong>
+              </div>
+            </div>`;
+        })()}
         <div class="reporte-mensual-detalle"><span><strong>${r.turnos}</strong> turnos cerrados</span><span><strong>${r.tickets}</strong> tickets</span><span><strong>${Object.keys(r.cajeros).length}</strong> cajeros</span><span><strong>${r.cajasConFaltante}</strong> cierres con faltante</span><span><strong>${r.cierresConArqueo}</strong> cierres con arqueo registrado</span></div>
+                <div id="sp-evolucion-mensual-card" class="sp-evolucion-mensual-card" style="background:var(--card-bg, rgba(15,23,42,0.55));border:1px solid var(--border-color, rgba(148,163,184,0.22));border-radius:10px;padding:14px 18px;margin:14px 0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <span id="sp-evolucion-titulo" style="font-size:11.5px;font-weight:800;letter-spacing:0.06em;color:#64748b;text-transform:uppercase;">EVOLUCIÓN MENSUAL - ${esc(inputMes.value.slice(0,4))}</span>
+            <div id="sp-evolucion-leyenda" style="display:flex;align-items:center;gap:16px;font-size:12px;font-weight:600;color:#475569;">
+              <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:10px;height:10px;border-radius:2px;background:#00d2ff;display:inline-block;"></i>Ventas Netas (Cian)</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:10px;height:10px;border-radius:2px;background:#10b981;display:inline-block;"></i>Ganancia Bruta (Verde)</span>
+            </div>
+          </div>
+          <div style="position:relative;width:100%;height:190px;">
+            <canvas id="sp-canvas-evolucion-mensual" style="width:100%;height:100%;display:block;"></canvas>
+            <div id="sp-tooltip-evolucion-mensual" style="position:fixed;pointer-events:none;display:none;background:#0f172a;border:1px solid #334155;color:#f8fafc;padding:8px 10px;border-radius:7px;font-size:12px;box-shadow:0 10px 25px rgba(0,0,0,0.45);z-index:99999;"></div>
+          </div>
+        </div>
         <div class="table-container reporte-mensual-tabla"><table><thead><tr><th>Cajero</th><th>Turnos</th><th>Tickets</th><th class="num">Ventas</th><th class="num">Costo</th><th class="num">Ganancia bruta</th><th class="num">Faltantes</th><th class="num">Sobrantes</th><th class="num">Balance arqueo</th></tr></thead><tbody>${filas}</tbody></table></div>
         <small class="reporte-mensual-aviso">Importante: el faltante/sobrante es la diferencia entre efectivo contado y efectivo esperado; no se resta de la ganancia bruta. Los cortes antiguos sin arqueo guardado no pueden incluirse en estos acumulados. ${r.costosEstimados || r.itemsSinCosto ? `Hay ${r.costosEstimados} línea(s) con costo estimado y ${r.itemsSinCosto} sin costo histórico.` : ''}</small>`;
+      if (typeof spRenderGraficoEvolucionAnual === 'function') {
+        requestAnimationFrame(() => spRenderGraficoEvolucionAnual(inputMes.value.slice(0,4), cajero));
+      }
     }
 
+        function spRenderGraficoEvolucionAnual(anio, cajero) {
+      const canvas = document.getElementById('sp-canvas-evolucion-mensual');
+      const tooltip = document.getElementById('sp-tooltip-evolucion-mensual');
+      const card = document.getElementById('sp-evolucion-mensual-card');
+      const titulo = document.getElementById('sp-evolucion-titulo');
+      const leyenda = document.getElementById('sp-evolucion-leyenda');
+      if (!canvas) return;
+
+      const esOscuro = document.body.classList.contains('dark') ||
+                       document.body.classList.contains('dark-mode') ||
+                       document.documentElement.getAttribute('data-theme') === 'dark' ||
+                       (window.getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0,3).reduce((a,b)=>Number(a)+Number(b),0) < 380);
+
+      const cFondoCard = esOscuro ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc';
+      const cBordeCard = esOscuro ? 'rgba(148, 163, 184, 0.2)' : '#cbd5e1';
+      const cTitulo = esOscuro ? '#94a3b8' : '#475569';
+      const cLeyenda = esOscuro ? '#cbd5e1' : '#334155';
+      const cGrid = esOscuro ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.18)';
+      const cEje = esOscuro ? '#94a3b8' : '#475569';
+      const cVentas = esOscuro ? '#00d2ff' : '#0284c7';
+      const cGanancia = esOscuro ? '#10b981' : '#059669';
+
+      if (card) { card.style.background = cFondoCard; card.style.borderColor = cBordeCard; }
+      if (titulo) titulo.style.color = cTitulo;
+      if (leyenda) leyenda.style.color = cLeyenda;
+      if (tooltip) {
+        tooltip.style.background = esOscuro ? '#0f172a' : '#ffffff';
+        tooltip.style.borderColor = esOscuro ? '#334155' : '#cbd5e1';
+        tooltip.style.color = esOscuro ? '#f8fafc' : '#0f172a';
+      }
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const width = Math.max(300, Math.floor(rect.width));
+      const height = Math.max(150, Math.floor(rect.height));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const nombresMeses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+      const datos = [];
+      let maxVal = 0;
+
+      for (let m = 1; m <= 12; m++) {
+        const mm = String(m).padStart(2, '0');
+        const mesStr = `${anio}-${mm}`;
+        const rango = spRangoPeriodoRentabilidad('mes', `${mesStr}-01`);
+        const res = spObtenerResumenMensual(mesStr, cajero || '__TODOS__', rango.desde, rango.hasta);
+        const ventas = Number(res.totalVendido || 0);
+        const ganancia = Number(res.gananciaBruta || 0);
+        if (ventas > maxVal) maxVal = ventas;
+        if (ganancia > maxVal) maxVal = ganancia;
+        datos.push({ mes: nombresMeses[m - 1], mesCompleto: mesStr, ventas, ganancia });
+      }
+
+      const techo = maxVal > 0 ? Math.ceil((maxVal * 1.12) / 1000) * 1000 : 10000;
+      const padL = 72, padR = 16, padT = 12, padB = 26;
+      const chartW = width - padL - padR;
+      const chartH = height - padT - padB;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Lineas guia horizontales y etiquetas del eje Y
+      const pasos = 4;
+      ctx.font = '11px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i <= pasos; i++) {
+        const val = (techo / pasos) * i;
+        const y = padT + chartH - (chartH * (i / pasos));
+        ctx.strokeStyle = cGrid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(width - padR, y);
+        ctx.stroke();
+
+        ctx.fillStyle = cEje;
+        ctx.fillText('$' + Math.round(val).toLocaleString('es-AR'), padL - 8, y);
+      }
+
+      // Dibujar las 12 parejas de barras (Ventas Netas + Ganancia Bruta)
+      const grupoW = chartW / 12;
+      const barW = Math.max(6, Math.min(20, grupoW * 0.32));
+      const gapBars = 3;
+      const zonasHover = [];
+
+      datos.forEach((d, idx) => {
+        const centroX = padL + grupoW * idx + grupoW / 2;
+        const hVentas = (d.ventas / techo) * chartH;
+        const hGanancia = (d.ganancia / techo) * chartH;
+        const xVentas = centroX - barW - gapBars / 2;
+        const xGanancia = centroX + gapBars / 2;
+        const yVentas = padT + chartH - hVentas;
+        const yGanancia = padT + chartH - hGanancia;
+
+        // Barra Cian (Ventas Netas)
+        ctx.fillStyle = cVentas;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(xVentas, yVentas, barW, Math.max(hVentas, d.ventas > 0 ? 2 : 0), [3, 3, 0, 0]);
+        else ctx.rect(xVentas, yVentas, barW, hVentas);
+        ctx.fill();
+
+        // Barra Verde (Ganancia Bruta)
+        ctx.fillStyle = cGanancia;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(xGanancia, yGanancia, barW, Math.max(hGanancia, d.ganancia > 0 ? 2 : 0), [3, 3, 0, 0]);
+        else ctx.rect(xGanancia, yGanancia, barW, hGanancia);
+        ctx.fill();
+
+        // Etiqueta del mes en eje X
+        ctx.fillStyle = cEje;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(d.mes, centroX, padT + chartH + 8);
+
+        zonasHover.push({ x1: padL + grupoW * idx, x2: padL + grupoW * (idx + 1), data: d });
+      });
+
+      // Tooltip al pasar el mouse por cada mes
+      canvas.onmousemove = (e) => {
+        if (!tooltip) return;
+        const b = canvas.getBoundingClientRect();
+        const mx = e.clientX - b.left;
+        const zona = zonasHover.find(z => mx >= z.x1 && mx <= z.x2);
+        if (!zona) { tooltip.style.display = 'none'; return; }
+        tooltip.style.display = 'block';
+        tooltip.style.left = (e.clientX + 12) + 'px';
+        tooltip.style.top = (e.clientY - 12) + 'px';
+        tooltip.innerHTML = `<div style="font-weight:700;margin-bottom:4px;color:' + (esOscuro ? '#e2e8f0' : '#0f172a') + ';">${zona.data.mes} ${anio}</div>` +
+          `<div style="color:' + cVentas + ';">Ventas Netas: <b>${spFormatoDinero(zona.data.ventas)}</b></div>` +
+          `<div style="color:' + cGanancia + ';">Ganancia Bruta: <b>${spFormatoDinero(zona.data.ganancia)}</b></div>`;
+      };
+      canvas.onmouseleave = () => { if (tooltip) tooltip.style.display = 'none'; };
+    }
+
+    document.addEventListener('click', (e) => {
+      if (e.target && /claro|oscuro|tema|theme/i.test(e.target.textContent || e.target.id || '')) {
+        setTimeout(() => {
+          const inp = document.getElementById('filtro-mes-corte');
+          const caj = document.getElementById('filtro-cajero-rentabilidad');
+          if (inp && typeof spRenderGraficoEvolucionAnual === 'function') {
+            spRenderGraficoEvolucionAnual((inp.value || spFechaLocalISO().slice(0,7)).slice(0,4), caj ? caj.value : '__TODOS__');
+          }
+        }, 60);
+      }
+    });
+
     function spImprimirCorteMensual() {
-      if (!spEsAdministrador() && !spTienePermiso('gananciaDia')) return;
+      if (!spEsAdministrador() && !spTienePermiso('gananciaDia', false) && !spTienePermiso('reporteMensualGanancias', false) && !spTienePermiso('reporteMensualTodosCajeros', false)) return;
       const input = document.getElementById('filtro-mes-corte');
       if (!input) return;
       if (!input.value) input.value = spFechaLocalISO().slice(0, 7);
@@ -14130,19 +15780,58 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
       const cajeros = Object.entries(r.cajeros).sort((a,b) => a[0].localeCompare(b[0], 'es'));
 
-      const filasCajeros = cajeros.map(([nombre, c]) => `
+      const filasCajeros = cajeros.map(([nombre, c]) => {
+        const faltColor = Number(c.faltantes || 0) > 0.009 ? 'color:#16657a;font-weight:800;' : '';
+        const balNum = Number(c.balanceArqueo || 0);
+        const balColor = balNum < -0.009 ? 'color:#dc2626;font-weight:800;' : (balNum > 0.009 ? 'color:#0f7655;font-weight:800;' : 'font-weight:600;');
+        return `
         <tr>
-          <td style="font-weight:700;color:#0f172a;">${esc(nombre)}</td>
+          <td style="font-weight:700;color:#0f172a;">${esc(nombre)}${typeof spBadgesGastosPerdidasCajero === "function" ? spBadgesGastosPerdidasCajero(nombre, true) : ""}</td>
           <td style="text-align:center;">${esc(c.turnos)}</td>
           <td style="text-align:center;">${esc(c.tickets)}</td>
           <td style="text-align:right;">${esc(spFormatoDinero(c.totalVendido))}</td>
           <td style="text-align:right;">${esc(spFormatoDinero(c.costoMercaderia))}</td>
-          <td style="text-align:right;font-weight:700;color:#15803d;">${esc(spFormatoDinero(c.gananciaBruta))}</td>
-          <td style="text-align:right;">${esc(spFormatoDinero(c.faltantes))}</td>
+          <td style="text-align:right;font-weight:800;color:#0f7655;">${esc(spFormatoDinero(c.gananciaBruta))}</td>
+          <td style="text-align:right;${faltColor}">${esc(spFormatoDinero(c.faltantes))}</td>
           <td style="text-align:right;">${esc(spFormatoDinero(c.sobrantes))}</td>
-          <td style="text-align:right;font-weight:600;">${esc(spFormatoDinero(c.balanceArqueo))}</td>
+          <td style="text-align:right;${balColor}">${esc(spFormatoDinero(c.balanceArqueo))}</td>
         </tr>
-      `).join('');
+      `;}).join('');
+
+      const filasMediosPago = [...document.querySelectorAll('#sp-mpg-integrado .sp-mpg-payment-row')].map(row => {
+        const nombre = row.querySelector('.sp-mpg-payment-name span')?.textContent?.trim() || '';
+        const dotColor = row.querySelector('.sp-mpg-payment-dot')?.style?.background || '#16657a';
+        const celdas = [...row.querySelectorAll('.sp-mpg-payment-cell')].map(c => c.textContent.trim());
+        return `
+          <tr>
+            <td style="font-weight:700;color:#0f172a;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${esc(dotColor)};margin-right:6px;"></span>${esc(nombre)}</td>
+            <td style="text-align:right;">${esc(celdas[0] || '0 t.')}</td>
+            <td style="text-align:right;">${esc(celdas[1] || '0,0%')}</td>
+            <td style="text-align:right;font-weight:600;">${esc(celdas[2] || '$0,00')}</td>
+            <td style="text-align:right;font-weight:800;color:#0f7655;">${esc(celdas[3] || '+$0,00')}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const leerTarjetaTablero = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { monto: '$0,00', sub: '' };
+        return {
+          monto: el.querySelector('strong')?.textContent?.trim() || '$0,00',
+          sub: el.querySelector('small')?.textContent?.trim() || ''
+        };
+      };
+      const kpiCli = leerTarjetaTablero('.sp-card-clientes');
+      const kpiProv = leerTarjetaTablero('.sp-card-proveedores');
+      const kpiCons = leerTarjetaTablero('.sp-card-consumo');
+
+      const { desde, hasta } = typeof spRangoActivoReporteMensual === 'function' ? spRangoActivoReporteMensual() : { desde: '', hasta: '' };
+      const esTodos = !cajeroFiltro || cajeroFiltro === '__TODOS__' || String(cajeroFiltro).toLowerCase() === 'todos';
+      const gList = (typeof obtenerGastosCombinados === 'function' ? obtenerGastosCombinados(desde, hasta) : []).filter(g => esTodos || (typeof coincideCajeroGP === 'function' && coincideCajeroGP(g.cajero, cajeroFiltro)));
+      const pList = (typeof leerLista === 'function' ? leerLista('sp_perdidas_mercaderia_v1') : []).filter(p => (!desde || p.fecha >= desde) && (!hasta || p.fecha <= hasta) && (esTodos || (typeof coincideCajeroGP === 'function' && coincideCajeroGP(p.cajero || p.usuario, cajeroFiltro))));
+      const totG = +gList.reduce((s, x) => s + Number(x.monto || 0), 0).toFixed(2);
+      const totP = +pList.reduce((s, x) => s + Number(x.costoTotal || 0), 0).toFixed(2);
+      const neta = +(Number(r.gananciaBruta || 0) - totG - totP).toFixed(2);
 
       const htmlEjecutivo = `<!doctype html>
 <html lang="es">
@@ -14150,28 +15839,29 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
 <meta charset="utf-8">
 <title>Reporte de Rentabilidad y Arqueo</title>
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;padding:24px 28px;background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,Helvetica,sans-serif}
+  *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;box-sizing:border-box}
+  body{margin:0;padding:20px 24px;background:#ffffff;color:#0f172a;font-family:'Segoe UI',Arial,Helvetica,sans-serif}
   .sp-rep-exec{width:100%;max-width:860px;margin:0 auto}
-  .sp-rep-exec-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #e2e8f0;padding-bottom:16px;margin-bottom:18px}
-  .sp-rep-exec-negocio{font-size:28px;font-weight:900;letter-spacing:-0.5px;color:#0f172a;line-height:1.1}
-  .sp-rep-exec-sub{font-size:13.5px;color:#64748b;margin-top:4px;font-weight:600}
-  .sp-rep-exec-datos{min-width:240px;font-size:13px;color:#334155}
-  .sp-rep-exec-dato{padding:5px 0;border-bottom:1px solid #e2e8f0}
+  .sp-rep-exec-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:2px solid #e2e8f0;padding-bottom:14px;margin-bottom:16px}
+  .sp-rep-exec-negocio{font-size:26px;font-weight:900;letter-spacing:-0.5px;color:#0f172a;line-height:1.1}
+  .sp-rep-exec-sub{font-size:13px;color:#475569;margin-top:4px;font-weight:600}
+  .sp-rep-exec-datos{min-width:245px;font-size:12.5px;color:#334155}
+  .sp-rep-exec-dato{padding:4px 0;border-bottom:1px solid #e2e8f0}
   .sp-rep-exec-dato b{color:#0f172a}
-  .sp-rep-exec-badge{margin-top:9px;background:#15803d;color:#ffffff;padding:10px 14px;border-radius:7px;font-weight:800;font-size:15px;letter-spacing:0.2px}
-  .sp-rep-exec h1{font-size:20px;font-weight:800;color:#0f172a;margin:0 0 14px 0}
-  .sp-rep-exec h2{font-size:14px;font-weight:800;color:#1e293b;margin:20px 0 8px 0;text-transform:uppercase;letter-spacing:0.4px}
-  .sp-rep-exec-resumen{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
-  .sp-rep-exec-kpi{border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;background:#f8fafc}
-  .sp-rep-exec-kpi span{display:block;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase}
+  .sp-rep-exec-badge{margin-top:8px;background:${neta < 0 ? '#dc2626' : '#0f7655'};color:#ffffff;padding:9px 13px;border-radius:7px;font-weight:800;font-size:14.5px;letter-spacing:0.2px}
+  .sp-rep-exec h1{font-size:18px;font-weight:800;color:#0f172a;margin:0 0 12px 0}
+  .sp-rep-exec h2{font-size:13px;font-weight:800;color:#1e293b;margin:16px 0 7px 0;text-transform:uppercase;letter-spacing:0.4px}
+  .sp-rep-exec-resumen{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:14px}
+  .sp-rep-exec-kpi{border:1px solid #cbd5e1;border-radius:8px;padding:9px 11px;background:#f8fafc}
+  .sp-rep-exec-kpi span{display:block;font-size:10.5px;font-weight:800;color:#334155;text-transform:uppercase}
   .sp-rep-exec-kpi strong{display:block;font-size:16px;font-weight:900;color:#0f172a;margin-top:3px}
-  .sp-rep-exec table{width:100%;border-collapse:collapse;font-size:12px}
-  .sp-rep-exec thead th{background:#1e293b;color:#ffffff;padding:9px 10px;text-align:left;font-weight:700;font-size:11.5px}
-  .sp-rep-exec tbody td{padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#1e293b}
+  .sp-rep-exec-kpi small{display:block;font-size:10px;font-weight:600;color:#475569;margin-top:2px}
+  .sp-rep-exec table{width:100%;border-collapse:collapse;font-size:11.5px}
+  .sp-rep-exec thead th{background:#1e293b;color:#ffffff;padding:8px 9px;text-align:left;font-weight:700;font-size:11px}
+  .sp-rep-exec tbody td{padding:7px 9px;border-bottom:1px solid #e2e8f0;color:#1e293b}
   .sp-rep-exec tbody tr:nth-child(even) td{background:#f8fafc}
-  .sp-rep-exec-foot{margin-top:18px;padding-top:10px;border-top:1px solid #e2e8f0;text-align:center;font-size:11.5px;color:#64748b}
-  @media print{body{padding:12px}}
+  .sp-rep-exec-foot{margin-top:16px;padding-top:9px;border-top:1px solid #e2e8f0;text-align:center;font-size:11px;color:#64748b}
+  @media print{body{padding:8px}}
 </style>
 </head>
 <body>
@@ -14185,20 +15875,44 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
               <div class="sp-rep-exec-dato">Cajero: <b>${cajeroFiltro === '__TODOS__' ? 'Todos los cajeros' : esc(cajeroFiltro)}</b></div>
               <div class="sp-rep-exec-dato">Período: <b>${esc(nombreMes)}</b></div>
               <div class="sp-rep-exec-dato">Turnos: <b>${esc(r.turnos)}</b> · Tickets: <b>${esc(r.tickets)}</b></div>
-              <div class="sp-rep-exec-badge">GANANCIA BRUTA: ${esc(spFormatoDinero(r.gananciaBruta))}</div>
+              <div class="sp-rep-exec-badge">GANANCIA NETA REAL: ${esc(spFormatoDinero(neta))}</div>
             </div>
           </div>
 
           <h1>Reporte de Rentabilidad y Arqueo</h1>
 
           <div class="sp-rep-exec-resumen">
-            <div class="sp-rep-exec-kpi"><span>Ventas Netas</span><strong>${esc(spFormatoDinero(r.totalVendido))}</strong></div>
-            <div class="sp-rep-exec-kpi"><span>Costo de Mercadería</span><strong>${esc(spFormatoDinero(r.costoMercaderia))}</strong></div>
-            <div class="sp-rep-exec-kpi"><span>Ganancia Bruta</span><strong style="color:#15803d;">${esc(spFormatoDinero(r.gananciaBruta))}</strong></div>
-            <div class="sp-rep-exec-kpi"><span>Faltantes Acumulados</span><strong>${esc(spFormatoDinero(r.faltantes))}</strong></div>
-            <div class="sp-rep-exec-kpi"><span>Sobrantes Acumulados</span><strong>${esc(spFormatoDinero(r.sobrantes))}</strong></div>
-            <div class="sp-rep-exec-kpi"><span>Balance de Arqueo</span><strong>${esc(spFormatoDinero(r.balanceArqueo))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:#f4f8fb;border-color:#dce7f2;"><span>Ventas Netas</span><strong style="color:#16657a;">${esc(spFormatoDinero(r.totalVendido))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:#f4f8fb;border-color:#dce7f2;"><span>Costo de Mercadería</span><strong style="color:#16657a;">${esc(spFormatoDinero(r.costoMercaderia))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:#f2fbf7;border-color:#cdeee0;"><span>Ganancia Bruta</span><strong style="color:#15805d;">${esc(spFormatoDinero(r.gananciaBruta))}</strong></div>
+
+            <div class="sp-rep-exec-kpi" style="background:#ffffff;border-color:#e2e8f0;"><span>- Gastos del Período (${gList.length})</span><strong style="color:#dc2626;">${esc(spFormatoDinero(totG))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:#fffbf2;border-color:#f3e4c3;"><span>- Pérdidas de Mercadería (${pList.length})</span><strong style="color:#b45309;">${esc(spFormatoDinero(totP))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:${neta < 0 ? '#fff8f8' : '#e8f7f1'};border-color:${neta < 0 ? '#f3d4d4' : '#bce6d5'};"><span>= Ganancia Neta Real</span><strong style="color:${neta < 0 ? '#dc2626' : '#0f7655'};">${esc(spFormatoDinero(neta))}</strong></div>
+
+            <div class="sp-rep-exec-kpi" style="background:#ffffff;border-color:#e2e8f0;"><span>Faltantes Acumulados</span><strong style="color:#16657a;">${esc(spFormatoDinero(r.faltantes))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:#ffffff;border-color:#e2e8f0;"><span>Sobrantes Acumulados</span><strong style="color:#16657a;">${esc(spFormatoDinero(r.sobrantes))}</strong></div>
+            <div class="sp-rep-exec-kpi" style="background:${Number(r.balanceArqueo || 0) < -0.009 ? '#fff8f8' : '#ffffff'};border-color:${Number(r.balanceArqueo || 0) < -0.009 ? '#f3d4d4' : '#e2e8f0'};"><span>Balance de Arqueo</span><strong style="color:${Number(r.balanceArqueo || 0) < -0.009 ? '#dc2626' : '#0f7655'};">${esc(spFormatoDinero(r.balanceArqueo))}</strong></div>
+
+            <div class="sp-rep-exec-kpi" style="background:#ffffff;border-color:#dbeafe;"><span>Clientes (Cuentas por Cobrar)</span><strong style="color:#1d4ed8;">${esc(kpiCli.monto)}</strong>${kpiCli.sub ? `<small>${esc(kpiCli.sub)}</small>` : ''}</div>
+            <div class="sp-rep-exec-kpi" style="background:#ffffff;border-color:#fde68a;"><span>Proveedores (Cuentas por Pagar)</span><strong style="color:#b45309;">${esc(kpiProv.monto)}</strong>${kpiProv.sub ? `<small>${esc(kpiProv.sub)}</small>` : ''}</div>
+            <div class="sp-rep-exec-kpi" style="background:#ffffff;border-color:#d1fae5;"><span>Consumo de Usuarios</span><strong style="color:#047857;">${esc(kpiCons.monto)}</strong>${kpiCons.sub ? `<small>${esc(kpiCons.sub)}</small>` : ''}</div>
           </div>
+
+          ${filasMediosPago ? `
+          <h2>Desglose por Medio de Pago</h2>
+          <table style="margin-bottom:14px;">
+            <thead>
+              <tr>
+                <th>Medio de Pago</th>
+                <th style="text-align:right;">Tickets</th>
+                <th style="text-align:right;">%</th>
+                <th style="text-align:right;">Recaudado</th>
+                <th style="text-align:right;">Ganancia</th>
+              </tr>
+            </thead>
+            <tbody>${filasMediosPago}</tbody>
+          </table>` : ''}
 
           <h2>Detalle por Cajero</h2>
           <table>
@@ -14355,12 +16069,35 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       // El corte pertenece al turno y al nombre exacto de usuario, no al rol admin.
       const corteAdminExistente = (caja.cortes || []).find(c => c && c.corteAdministrador &&
         String(c.turnoId || '') === String(d.turno && d.turno.id || '') &&
-        String(c.usuario ?? c.cajero ?? c.cerradoPor ?? '') === usuarioExacto);
+        String(c.usuario ?? c.cajero ?? c.cerradoPor ?? '') === usuarioExacto &&
+        (!d.turno || d.turno.cerrado === true));
       if (!turnoPropio || corteAdminExistente || (d.turno && d.turno.cerrado)) {
+        try {
+          const usrNorm = usuarioExacto.trim().toLowerCase();
+          let huboCambioFantasma = false;
+          (caja.turnos || []).forEach(t => {
+            if (t && !t.cerrado && String(t.usuario ?? t.cajero ?? '').trim().toLowerCase() === usrNorm) {
+              t.cerrado = true;
+              t.cerradoEn = t.cerradoEn || new Date().toLocaleString();
+              huboCambioFantasma = true;
+            }
+          });
+          if (huboCambioFantasma) {
+            caja.turnoActivo = (caja.turnos || []).find(t => t && !t.cerrado) || null;
+            caja.cerrada = !caja.turnoActivo;
+            spSet(SP_KEYS.CAJA, caja);
+            if (typeof spSyncGuardarRemoto === 'function' && spSyncActivo()) {
+              try { await spSyncGuardarRemoto(spSyncPayloadLocal()); } catch (_) {}
+            }
+          }
+          if (typeof spTurnoActualId !== 'undefined') spTurnoActualId = null;
+          if (typeof spFondoInicialActual !== 'undefined') spFondoInicialActual = 0;
+          if (typeof spGuardarSesionActiva === 'function') spGuardarSesionActiva();
+        } catch (_) {}
         await spMostrarDialogoNube({
           icono: 'ℹ️',
           titulo: 'Turno ya cerrado',
-          mensaje: `El turno de ${usuarioExacto || 'este usuario'} ya fue cerrado o no está abierto en esta caja. No se creó otro corte.`,
+          mensaje: `El turno de ${usuarioExacto || 'este usuario'} ya fue cerrado. La caja quedó liberada para abrir un nuevo turno.`,
           botones: [{ texto: 'Aceptar', valor: true, principal: true }]
         });
         spRenderCorte();
@@ -14433,33 +16170,37 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       spSet(SP_KEYS.CAJA, caja);
       localStorage.setItem('sp_turno_inicio_ts', String(Date.now()));
       localStorage.setItem('sp_turno_cajero', String(spCajeroActual || ''));
-      let respaldoProtegidoAdminGuardado = false;
-      let errorRespaldoProtegidoAdmin = '';
-      const cierreAdminNubeGuardado = await spGuardarCierreHistorialV2(corte);
-      let datosAdminCompartidosNubeGuardados = false;
-      try { await spGuardarRespaldoAutoAlCerrarCorte(); } catch (e) { console.warn('Respaldo automático del corte administrativo:',e); }
-      if ((spSyncActivo() || spSyncEsCajaSola()) && (navigator.onLine || spSyncEsWifiLocal())) {
-        try {
-          if (spSyncTimer) { clearTimeout(spSyncTimer); spSyncTimer = null; }
-          if (spOfflineObtenerPendientes().length === 0 && !spSyncPrimeraCarga && !spSyncEstaCongelado()) {
-            await spSyncConfirmarCierreTurno(corte, d.turno);
-            datosAdminCompartidosNubeGuardados = true;
-          }
-        } catch (syncError) { console.warn('Datos compartidos del cierre administrativo pendientes:', syncError); }
-        spSyncStatus(cierreAdminNubeGuardado && datosAdminCompartidosNubeGuardados ? 'Cierre administrativo y datos guardados' : 'Cierre administrativo local · sincronización pendiente de confirmar', cierreAdminNubeGuardado && datosAdminCompartidosNubeGuardados ? 'ok' : 'error');
-      }
-      // El respaldo se toma después de confirmar el cierre en el servidor central Wi-Fi.
-      try {
-        const payloadCierreAdmin = await spObtenerPayloadCentralWifiParaRespaldoCierre(spSyncPayloadLocal());
-        const cantidadProductosCierreAdmin = payloadCierreAdmin[SP_KEYS.PRODUCTOS].length;
-        const copia = await spEnviarRespaldoSupabaseAlCerrarCorte(payloadCierreAdmin, 'cierre_turno_administrador');
-        respaldoProtegidoAdminGuardado = !!copia && copia.ok !== false && copia.status !== 'preservado_inventario_vacio';
-        if (!respaldoProtegidoAdminGuardado) throw new Error('Supabase no confirmó el guardado de la copia protegida.');
-        console.info('Respaldo protegido del cierre administrativo confirmado en Supabase. Productos enviados:', cantidadProductosCierreAdmin, copia);
-      } catch (e) { errorRespaldoProtegidoAdmin = String(e.message || e); console.error('Falló el respaldo protegido al cerrar turno administrativo:', e); }
+      // Mostrar inmediatamente el comprobante en pantalla sin esperar la red
       spRenderCorte();
       spImprimirCorteGuardado(corte.id, ventasDelTurno);
-      spMostrarDialogoCorteAdmin(respaldoProtegidoAdminGuardado, errorRespaldoProtegidoAdmin);
+
+      // Ejecutar respaldo local automático y sincronización en segundo plano
+      (async () => {
+        let respaldoProtegidoAdminGuardado = false;
+        let errorRespaldoProtegidoAdmin = '';
+        try { await spGuardarRespaldoAutoAlCerrarCorte(); } catch (e) { console.warn('Respaldo automático del corte administrativo:', e); }
+        const cierreAdminNubeGuardado = await spGuardarCierreHistorialV2(corte);
+        let datosAdminCompartidosNubeGuardados = false;
+        if ((spSyncActivo() || spSyncEsCajaSola()) && (navigator.onLine || spSyncEsWifiLocal())) {
+          try {
+            if (spSyncTimer) { clearTimeout(spSyncTimer); spSyncTimer = null; }
+            if (spOfflineObtenerPendientes().length === 0 && !spSyncPrimeraCarga && !spSyncEstaCongelado()) {
+              await spSyncConfirmarCierreTurno(corte, d.turno);
+              datosAdminCompartidosNubeGuardados = true;
+            }
+          } catch (syncError) { console.warn('Datos compartidos del cierre administrativo pendientes:', syncError); }
+          spSyncStatus(cierreAdminNubeGuardado && datosAdminCompartidosNubeGuardados ? 'Cierre administrativo y datos guardados' : 'Cierre administrativo local · sincronización pendiente de confirmar', cierreAdminNubeGuardado && datosAdminCompartidosNubeGuardados ? 'ok' : 'error');
+        }
+        try {
+          const payloadCierreAdmin = await spObtenerPayloadCentralWifiParaRespaldoCierre(spSyncPayloadLocal());
+          const cantidadProductosCierreAdmin = payloadCierreAdmin[SP_KEYS.PRODUCTOS].length;
+          const copia = await spEnviarRespaldoSupabaseAlCerrarCorte(payloadCierreAdmin, 'cierre_turno_administrador');
+          respaldoProtegidoAdminGuardado = !!copia && copia.ok !== false && copia.status !== 'preservado_inventario_vacio';
+          if (!respaldoProtegidoAdminGuardado) throw new Error('Supabase no confirmó el guardado de la copia protegida.');
+          console.info('Respaldo protegido del cierre administrativo confirmado en Supabase. Productos enviados:', cantidadProductosCierreAdmin, copia);
+        } catch (e) { errorRespaldoProtegidoAdmin = String(e.message || e); console.error('Falló el respaldo protegido al cerrar turno administrativo:', e); }
+        spMostrarDialogoCorteAdmin(respaldoProtegidoAdminGuardado, errorRespaldoProtegidoAdmin);
+      })();
     }
 
 
@@ -14485,7 +16226,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
     function spOcultarEsperadoCajaActual() {
       try {
         if (typeof spEsAdministrador === 'function' && spEsAdministrador()) return false;
-        return typeof spTienePermiso === 'function' && !!spTienePermiso('ocultarEsperadoCaja');
+        return typeof spTienePermiso === 'function' && !!spTienePermiso('ocultarEsperadoCaja', false);
       } catch (_) { return false; }
     }
     window.spOcultarEsperadoCajaActual = spOcultarEsperadoCajaActual;
@@ -14493,61 +16234,321 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       return new Promise(resolve => {
         const backdrop = document.createElement('div');
         backdrop.id = 'sp-modal-arqueo-cajero';
-        backdrop.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.68);';
-        const escapeHtml = v => String(v || '').replace(/[&<>"']/g, c => ({'&':'&','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        const oscuro = document.body.classList.contains('dark-mode');
-        const cardStyle = oscuro ? 'padding:10px;background:#303c50;color:#f3f7ff;border:1px solid #46556c;border-radius:9px;' : 'padding:10px;background:#f2f5f9;color:#172033;border:1px solid #c8d1dd;border-radius:9px;';
-        const inputStyle = oscuro ? 'background:#17202d !important;color:#f3f7ff !important;border:1px solid #53647d !important;' : 'background:#fff !important;color:#172033 !important;border:1px solid #c8d1dd !important;';
-        backdrop.innerHTML = `<div class="sp-arqueo-modal-panel" style="width:min(560px,96vw);max-height:90vh;overflow:auto;border-radius:16px;padding:22px;box-shadow:0 18px 60px #0005;font-family:Arial,sans-serif;">
-          <h2 class="sp-arqueo-modal-heading" style="margin:0 0 8px;font-size:22px;">ARQUEO DE CAJA · ${escapeHtml(d.corteAdministrador ? 'ADMINISTRADOR' : (d.cajeroCaja || spCajeroActual || 'CAJERO'))}</h2>
-          <p class="sp-arqueo-modal-subtitle" style="margin:0 0 14px;">Revisá los valores del turno antes de cerrar.</p>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px;">
-            <div style="${cardStyle}"><small>Tickets</small><strong style="display:block;font-size:19px;">${d.ventasActivas.length}</strong></div>
-            <div style="${cardStyle}"><small>Total vendido</small><strong style="display:block;font-size:19px;color:#16803d !important;">${!d.corteAdministrador && spOcultarEsperadoCajaActual() ? '••••••' : '$' + formatearMoneda(Number(d.totalVendido))}</strong></div>
-            <div style="${cardStyle}"><small>Ganancia bruta</small><strong style="display:block;font-size:19px;color:#16803d !important;">${!d.corteAdministrador && spOcultarEsperadoCajaActual() ? '••••••' : '$' + formatearMoneda(Number(d.gananciaBruta))}</strong></div>
-            <div style="padding:10px;background:#d9f2df !important;color:#174b29 !important;border:1px solid #a9d9b5;border-radius:9px;"><small style="color:#24643a !important;">Efectivo esperado</small><strong style="display:block;font-size:19px;color:#16803d !important;">${!d.corteAdministrador && spOcultarEsperadoCajaActual() ? '•••••• (Corte ciego)' : '$' + formatearMoneda(Number(d.totalCaja))}</strong></div>
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(2,6,23,.78);';
+        const escapeHtml = v => String(v || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.classList.contains('dark');
+        const ciego = !d.corteAdministrador && spOcultarEsperadoCajaActual();
+
+        let cntEf = 0, cntTransf = 0, cntQR = 0, cntTarj = 0, cntFiado = 0;
+        let montoQR = 0, montoTransf = 0;
+        (Array.isArray(d.ventasActivas) ? d.ventasActivas : []).forEach(v => {
+          const fp = String(v.formaPago || v.forma || '').toLowerCase();
+          const tot = Number(v.total || 0);
+          if (v.desglosePago && typeof v.desglosePago === 'object') {
+            const ef = Number(v.desglosePago.efectivo || 0);
+            const tr = Number(v.desglosePago.transferencia || 0);
+            const tj = Number(v.desglosePago.tarjeta || 0);
+            const cr = Number(v.desglosePago.credito || 0);
+            if (ef > 0.009) cntEf++;
+            if (tr > 0.009) {
+              if (fp.includes('qr')) { cntQR++; montoQR += tr; }
+              else { cntTransf++; montoTransf += tr; }
+            }
+            if (tj > 0.009) cntTarj++;
+            if (cr > 0.009) cntFiado++;
+          } else {
+            if (fp.includes('qr')) { cntQR++; montoQR += tot; }
+            else if (fp.includes('transfer')) { cntTransf++; montoTransf += tot; }
+            else if (fp.includes('tarj') || fp.includes('déb') || fp.includes('deb') || fp.includes('créd')) { cntTarj++; }
+            else if (fp.includes('fiado') || fp.includes('cuenta') || fp.includes('crédito')) { cntFiado++; }
+            else { cntEf++; }
+          }
+        });
+
+        let entEf = 0, salEf = 0, entDig = 0, salDig = 0;
+        (Array.isArray(d.movimientos) ? d.movimientos : []).forEach(m => {
+          const tipo = String(m.tipo || '').toUpperCase();
+          const esDig = /digital|transf|qr|tarj|mp|mercado/.test(String(m.medio || m.forma || m.cuenta || '').toLowerCase()) || /\[DIGITAL\]/i.test(String(m.concepto || ''));
+          if (tipo === 'ENTRADA') { if (esDig) entDig += Number(m.monto || 0); else entEf += Number(m.monto || 0); }
+          if (tipo === 'SALIDA')  { if (esDig) salDig += Number(m.monto || 0); else salEf += Number(m.monto || 0); }
+        });
+
+        const fondoIniEf = Number(d.fondoInicial || 0);
+        const fondoIniDig = Number(d.turno?.fondoInicialDigital ?? localStorage.getItem('sp_fondo_proximo_turno_digital') ?? 0) || 0;
+        const totalDigitalEsperado = +(fondoIniDig + montoTransf + Number(d.tarjeta || 0) + montoQR + entDig - salDig).toFixed(2);
+        const totalEfectivoEsperado = +(fondoIniEf + Number(d.efectivo || 0) + entEf - salEf - Number(d.totalDevuelto || 0)).toFixed(2);
+        const fondoSugeridoEf = Number(localStorage.getItem('sp_fondo_proximo_turno_efectivo') ?? fondoIniEf ?? 0) || 0;
+        const fondoSugeridoDig = Number(localStorage.getItem('sp_fondo_proximo_turno_digital') ?? fondoIniDig ?? 0) || 0;
+
+        let subTurno = '';
+        try {
+          const fAp = d.turno?.fechaApertura ? new Date(d.turno.fechaApertura) : null;
+          const horaAp = d.turno?.horaApertura || (fAp && !isNaN(fAp) ? fAp.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '');
+          subTurno = `Turno de <b>${escapeHtml(d.cajeroCaja || spCajeroActual || 'Cajero')}</b>${horaAp ? ' · abierto ' + escapeHtml(horaAp) : ''} con $${formatearMoneda(fondoIniEf)} + $${formatearMoneda(fondoIniDig)} digital`;
+        } catch (_) {
+          subTurno = `Turno de <b>${escapeHtml(d.cajeroCaja || spCajeroActual || 'Cajero')}</b>`;
+        }
+
+        const bgPanel  = oscuro ? '#0b1324' : '#ffffff';
+        const bdPanel  = oscuro ? '#1e293b' : '#cbd5e1';
+        const txtMain  = oscuro ? '#f1f5f9' : '#0f172a';
+        const txtMuted = oscuro ? '#94a3b8' : '#334155';
+        const bgCol    = oscuro ? '#0f192e' : '#f8fafc';
+        const bdCol    = oscuro ? '#1e2e4a' : '#cbd5e1';
+        const bgCard   = oscuro ? '#0a1120' : '#ffffff';
+        const bgInput  = oscuro ? '#070d19' : '#ffffff';
+        const bdInput  = oscuro ? '#2b3b55' : '#94a3b8';
+
+        backdrop.innerHTML = `<div class="sp-arqueo-modal-panel" style="width:min(1060px,95vw);height:93vh;max-height:96vh;overflow:auto;border-radius:16px;padding:20px 26px;background:${bgPanel};color:${txtMain};border:1px solid ${bdPanel};box-shadow:0 24px 70px rgba(0,0,0,.68);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;justify-content:space-between;">
+          <!-- CABECERA -->
+          <div class="sp-arq-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid ${bdCol};">
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="font-size:24px;">🔒</span>
+                <h2 style="margin:0;font-size:25px;font-weight:800;color:${oscuro ? '#38bdf8' : '#0284c7'};">${d.corteAdministrador ? 'Cerrar caja (Administrador)' : 'Cerrar caja'}</h2>
+              </div>
+              <div style="margin-top:4px;font-size:15px;color:${txtMuted};">${subTurno}</div>
+            </div>
+            <div style="text-align:right;font-size:15px;line-height:1.45;">
+              <div style="color:${txtMuted};">Tickets: <strong style="color:${txtMain};font-size:16px;">${d.ventasActivas.length}</strong></div>
+              <div style="color:${txtMuted};">Total vendido: <strong style="color:#10b981;font-size:17px;">${ciego ? '••••••' : '$' + formatearMoneda(Number(d.totalVendido))}</strong></div>
+            </div>
           </div>
-          <label class="sp-arqueo-modal-label" for="sp-arqueo-contado" style="display:block;font-weight:700;margin-bottom:5px;">Efectivo contado en caja</label>
-          <input class="sp-arqueo-modal-input" id="sp-arqueo-contado" type="text" inputmode="decimal" autocomplete="off" placeholder="Ingresá el dinero contado" style="width:100%;box-sizing:border-box;padding:12px;border-radius:9px;font-size:18px;margin-bottom:10px;${inputStyle}" />
-          <div class="sp-arqueo-modal-diff" id="sp-arqueo-diferencia" style="font-weight:700;margin:8px 0 14px;">Diferencia: —</div>
-          <div style="margin:0 0 14px;padding:10px;border:1px solid ${oscuro ? '#53647d' : '#c8d1dd'};border-radius:9px;${oscuro ? 'background:#17202d;color:#f3f7ff;' : 'background:#fff;color:#172033;'}">
-            <strong style="display:block;margin-bottom:8px;">Formato del comprobante de corte</strong>
-            <label style="display:flex;align-items:flex-start;gap:8px;margin:7px 0;cursor:pointer;"><input type="radio" name="sp-formato-corte" value="resumen" checked="checked" /><span><b>Corte Resumen (Solo totales y devoluciones)</b><small style="display:block;opacity:.78;">Recomendado · ahorra papel</small></span></label>
-            <label style="display:flex;align-items:flex-start;gap:8px;margin:7px 0;cursor:pointer;"><input type="radio" name="sp-formato-corte" value="detallado" /><span><b>Corte Detallado (Con mercadería vendida)</b><small style="display:block;opacity:.78;">Productos agrupados por cantidad vendida</small></span></label>
+
+          <!-- CUERPO 2 COLUMNAS -->
+          <div class="sp-arq-grid" style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px;align-items:stretch;">
+            <!-- COLUMNA IZQUIERDA -->
+            <div style="display:flex;flex-direction:column;gap:12px;justify-content:space-between;">
+              <div class="sp-arq-box" style="flex:1;padding:15px 18px;border-radius:13px;background:${bgCol};border:1px solid ${bdCol};display:flex;flex-direction:column;justify-content:space-between;">
+                <div style="font-size:14px;font-weight:800;letter-spacing:.04em;color:${oscuro ? '#e2e8f0' : '#1e293b'};margin-bottom:8px;">📊 RESUMEN DE MOVIMIENTOS</div>
+                <div style="display:flex;flex-direction:column;gap:7px;font-size:16px;">
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Fondo inicial:</span><strong style="font-size:17px;">${ciego ? '••••••' : '$' + formatearMoneda(fondoIniEf)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Fondo inicial digital:</span><strong style="color:#38bdf8;font-size:17px;">${ciego ? '••••••' : '$' + formatearMoneda(fondoIniDig)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Ventas efectivo [${cntEf}]:</span><strong style="color:#10b981;font-size:17px;">${ciego ? '••••••' : '$' + formatearMoneda(Number(d.efectivo || 0))}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Entradas (+):</span><strong style="color:#10b981;font-size:17px;">$${formatearMoneda(entEf)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Salidas (-):</span><strong style="color:#ef4444;font-size:17px;">$${formatearMoneda(salEf)}</strong></div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;padding-top:9px;border-top:1px dashed ${bdCol};font-size:15px;">
+                  <div><span style="color:${txtMuted};display:block;">Transf [${cntTransf}]:</span><strong style="color:#38bdf8;font-size:18px;">${ciego ? '••••' : '$' + formatearMoneda(montoTransf)}</strong></div>
+                  <div><span style="color:${txtMuted};display:block;">QR [${cntQR}]:</span><strong style="color:#38bdf8;font-size:18px;">${ciego ? '••••' : '$' + formatearMoneda(montoQR)}</strong></div>
+                  <div><span style="color:${txtMuted};display:block;">Tarj [${cntTarj}]:</span><strong style="color:#38bdf8;font-size:18px;">${ciego ? '••••' : '$' + formatearMoneda(Number(d.tarjeta || 0))}</strong></div>
+                  <div><span style="color:${txtMuted};display:block;">Fiados [${cntFiado}]:</span><strong style="color:#f59e0b;font-size:18px;">${ciego ? '••••' : '$' + formatearMoneda(Number(d.credito || 0))}</strong></div>
+                </div>
+                <div style="padding:11px 12px;border-radius:10px;text-align:center;background:${oscuro ? 'rgba(16,185,129,0.13)' : '#dcfce7'};border:1.5px solid ${oscuro ? 'rgba(16,185,129,0.45)' : '#86efac'};">
+                  <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:${oscuro ? '#34d399' : '#15803d'};">TOTAL ESPERADO EN EFECTIVO</div>
+                  <div class="sp-arq-tot-ef" style="font-size:30px;font-weight:800;color:${oscuro ? '#6ee7b7' : '#166534'};margin-top:2px;">${ciego ? '••••••' : '$' + formatearMoneda(totalEfectivoEsperado)}</div>
+                </div>
+              </div>
+
+              <div class="sp-arq-box" style="flex:1;padding:15px 18px;border-radius:13px;background:${bgCol};border:1px solid ${bdCol};display:flex;flex-direction:column;justify-content:space-between;">
+                <div style="font-size:14px;font-weight:800;letter-spacing:.04em;color:${oscuro ? '#38bdf8' : '#0369a1'};margin-bottom:6px;">💳 CAJA DIGITAL (TRANSF + TARJETA + QR)</div>
+                <div style="display:flex;flex-direction:column;gap:5px;font-size:15.5px;">
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Fondo inicial digital:</span><strong style="font-size:16.5px;">${ciego ? '••••••' : '$' + formatearMoneda(fondoIniDig)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Ventas por transferencia:</span><strong style="color:#38bdf8;font-size:16.5px;">${ciego ? '••••••' : '$' + formatearMoneda(montoTransf)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Ventas con tarjeta:</span><strong style="color:#38bdf8;font-size:16.5px;">${ciego ? '••••••' : '$' + formatearMoneda(Number(d.tarjeta || 0))}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Ventas con QR:</span><strong style="color:#38bdf8;font-size:16.5px;">${ciego ? '••••••' : '$' + formatearMoneda(montoQR)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Entradas digitales (+):</span><strong style="color:#10b981;font-size:16.5px;">$${formatearMoneda(entDig)}</strong></div>
+                  <div style="display:flex;justify-content:space-between;"><span style="color:${txtMuted};">Salidas digitales (-):</span><strong style="color:#ef4444;font-size:16.5px;">$${formatearMoneda(salDig)}</strong></div>
+                </div>
+                <div style="margin-top:8px;padding:10px 12px;border-radius:10px;text-align:center;background:${oscuro ? 'rgba(14,116,144,0.24)' : '#e0f2fe'};border:1.5px solid ${oscuro ? 'rgba(56,189,248,0.45)' : '#7dd3fc'};">
+                  <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:${oscuro ? '#38bdf8' : '#0369a1'};">TOTAL ESPERADO DIGITAL</div>
+                  <div class="sp-arq-tot-dig" style="font-size:27px;font-weight:800;color:${oscuro ? '#7dd3fc' : '#0c4a6e'};margin-top:2px;">${ciego ? '••••••' : '$' + formatearMoneda(totalDigitalEsperado)}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- COLUMNA DERECHA -->
+            <div class="sp-arq-box" style="padding:15px 18px;border-radius:13px;background:${bgCol};border:1px solid ${bdCol};display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+              <div style="font-size:14px;font-weight:800;letter-spacing:.04em;color:${oscuro ? '#e2e8f0' : '#1e293b'};">🔒 CIERRE FINAL</div>
+
+              <div class="sp-arq-card" style="flex:1;padding:10px 14px;border-radius:11px;background:${bgCard};border:1px solid ${bdCol};text-align:center;display:flex;flex-direction:column;justify-content:center;">
+                <div style="font-size:16px;font-weight:700;color:${txtMain};">¿Cuánto EFECTIVO hay en la caja?</div>
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#10b981;margin:2px 0 6px;">TOTAL DECLARADO (CONTADO)</div>
+                <input id="sp-arqueo-contado" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:9px;font-size:24px;font-weight:800;text-align:center;background:${bgInput};color:${txtMain};border:1.5px solid #10b981;outline:none;" />
+              </div>
+
+              <div class="sp-arq-card" style="flex:0.8;padding:8px 14px;border-radius:11px;background:${bgCard};border:1px solid ${bdCol};text-align:center;display:flex;flex-direction:column;justify-content:center;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#38bdf8;">DIFERENCIA</div>
+                <div id="sp-arqueo-diferencia" style="font-size:24px;font-weight:800;margin-top:2px;color:${txtMain};">—</div>
+              </div>
+
+              <div class="sp-arq-card" style="flex:1;padding:9px 14px;border-radius:11px;background:${bgCard};border:1px solid ${bdCol};text-align:center;display:flex;flex-direction:column;justify-content:center;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#f59e0b;">FONDO PARA EL PRÓXIMO TURNO</div>
+                <div style="font-size:13.5px;color:${txtMuted};margin:2px 0 6px;">¿Cuánto dejás en el cajón para que arranque el que sigue?</div>
+                <input id="sp-arqueo-fondo-prox" type="text" inputmode="decimal" autocomplete="off" value="${fondoSugeridoEf > 0 ? formatearMoneda(fondoSugeridoEf) : '0,00'}" style="width:100%;box-sizing:border-box;padding:7px 12px;border-radius:9px;font-size:19px;font-weight:700;text-align:center;background:${bgInput};color:${txtMain};border:1.5px solid #d97706;" />
+                <div id="sp-arqueo-retiro-ef" style="font-size:13.5px;font-weight:700;color:${oscuro ? '#38bdf8' : '#0369a1'};margin-top:4px;">Efectivo a retirar: $0,00</div>
+              </div>
+
+              <div class="sp-arq-card" style="flex:1;padding:9px 14px;border-radius:11px;background:${bgCard};border:1px solid ${bdCol};text-align:center;display:flex;flex-direction:column;justify-content:center;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#38bdf8;margin-bottom:6px;">💳 SALDO DIGITAL DECLARADO (TRANSF + TARJETA + QR)</div>
+                <input id="sp-arqueo-digital-contado" type="text" inputmode="decimal" autocomplete="off" value="${ciego ? '' : formatearMoneda(totalDigitalEsperado)}" placeholder="0,00" style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:9px;font-size:21px;font-weight:800;text-align:center;background:${bgInput};color:${txtMain};border:1.5px solid #0284c7;" />
+              </div>
+
+              <div class="sp-arq-card" style="flex:0.8;padding:8px 14px;border-radius:11px;background:${bgCard};border:1px solid ${bdCol};text-align:center;display:flex;flex-direction:column;justify-content:center;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#38bdf8;">DIFERENCIA DIGITAL</div>
+                <div id="sp-arqueo-diff-digital" style="font-size:22px;font-weight:800;margin-top:2px;color:${oscuro ? '#38bdf8' : '#0369a1'};">${ciego ? 'Oculta' : 'Exacto ($0,00)'}</div>
+              </div>
+
+              <div class="sp-arq-card" style="flex:1;padding:9px 14px;border-radius:11px;background:${bgCard};border:1px solid ${bdCol};text-align:center;display:flex;flex-direction:column;justify-content:center;">
+                <div style="font-size:12px;font-weight:800;letter-spacing:.05em;color:#38bdf8;margin-bottom:6px;">FONDO DIGITAL PARA EL PRÓXIMO TURNO</div>
+                <input id="sp-arqueo-fondo-dig-prox" type="text" inputmode="decimal" autocomplete="off" value="${fondoSugeridoDig > 0 ? formatearMoneda(fondoSugeridoDig) : '0,00'}" style="width:100%;box-sizing:border-box;padding:7px 12px;border-radius:9px;font-size:18px;font-weight:700;text-align:center;background:${bgInput};color:${txtMain};border:1.5px solid #0284c7;" />
+              </div>
+            </div>
           </div>
-          <label class="sp-arqueo-modal-label" for="sp-arqueo-nota" style="display:block;font-weight:700;margin-bottom:5px;">Nota (opcional)</label>
-          <textarea class="sp-arqueo-modal-input" id="sp-arqueo-nota" rows="2" placeholder="Observaciones del cierre" style="width:100%;box-sizing:border-box;padding:10px;border-radius:9px;font-size:14px;margin-bottom:16px;${inputStyle}"></textarea>
-          <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
-            <button type="button" id="sp-arqueo-cancelar" class="sp-arqueo-modal-cancel" style="padding:11px 18px;border-radius:9px;font-weight:700;cursor:pointer;">Cancelar</button>
-            <button type="button" id="sp-arqueo-confirmar" style="padding:11px 18px;border:0;border-radius:9px;background:#1769c2;color:#fff;font-weight:700;cursor:pointer;">${d.corteAdministrador ? 'Guardar corte administrativo' : 'Guardar corte y cerrar turno'}</button>
-          </div></div>`;
+
+          <!-- BARRA INFERIOR -->
+          <div class="sp-arq-foot" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-top:11px;border-top:1px solid ${bdCol};">
+            <div style="display:flex;align-items:center;gap:14px;font-size:15px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;"><input type="radio" name="sp-formato-corte" value="resumen" checked="checked" style="width:16px;height:16px;" /><span>Corte Resumen</span></label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;"><input type="radio" name="sp-formato-corte" value="detallado" style="width:16px;height:16px;" /><span>Corte Detallado</span></label>
+            </div>
+            <input id="sp-arqueo-nota" type="text" placeholder="Nota u observaciones del cierre" style="flex:1;min-width:200px;padding:9px 13px;border-radius:9px;font-size:15px;background:${bgInput};color:${txtMain};border:1px solid ${bdInput};" />
+            <div style="display:flex;gap:10px;">
+              <button type="button" id="sp-arqueo-cancelar" style="padding:10px 20px;border-radius:9px;border:1px solid ${bdInput};background:${oscuro ? '#1e293b' : '#f1f5f9'};color:${txtMain};font-weight:700;font-size:15px;cursor:pointer;">Cancelar</button>
+              <button type="button" id="sp-arqueo-confirmar" style="padding:10px 22px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer;">${d.corteAdministrador ? 'Guardar corte administrativo' : 'Guardar corte y cerrar turno'}</button>
+            </div>
+          </div>
+        </div>`;
+
+        const styleResp = document.createElement('style');
+        styleResp.id = 'sp-modal-arqueo-responsive-css';
+        styleResp.textContent = `
+          /* Solo pantallas chicas tipo 1366x768 / 1660x768 (altura <= 750px): compactar para que entre sin scroll */
+          @media (max-height: 750px) {
+            #sp-modal-arqueo-cajero { padding: 5px !important; }
+            #sp-modal-arqueo-cajero .sp-arqueo-modal-panel {
+              width: min(940px, 97vw) !important;
+              height: 97vh !important;
+              padding: 8px 14px !important;
+            }
+            #sp-modal-arqueo-cajero .sp-arq-head { padding-bottom: 5px !important; margin-bottom: 6px !important; }
+            #sp-modal-arqueo-cajero h2 { font-size: 18px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-grid { gap: 8px !important; margin-bottom: 6px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-box { padding: 8px 12px !important; gap: 4px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-box div,
+            #sp-modal-arqueo-cajero .sp-arq-box span,
+            #sp-modal-arqueo-cajero .sp-arq-box strong { font-size: 12.5px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-tot-ef { font-size: 20px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-tot-dig { font-size: 18px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-card { padding: 4px 8px !important; }
+            #sp-modal-arqueo-cajero #sp-arqueo-contado { font-size: 17px !important; padding: 4px 8px !important; }
+            #sp-modal-arqueo-cajero #sp-arqueo-diferencia { font-size: 16px !important; }
+            #sp-modal-arqueo-cajero #sp-arqueo-digital-contado { font-size: 15px !important; padding: 4px 8px !important; }
+            #sp-modal-arqueo-cajero #sp-arqueo-diff-digital { font-size: 15px !important; }
+            #sp-modal-arqueo-cajero #sp-arqueo-fondo-prox,
+            #sp-modal-arqueo-cajero #sp-arqueo-fondo-dig-prox { font-size: 14px !important; padding: 3px 8px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-foot { padding-top: 6px !important; }
+            #sp-modal-arqueo-cajero .sp-arq-foot label,
+            #sp-modal-arqueo-cajero .sp-arq-foot span,
+            #sp-modal-arqueo-cajero #sp-arqueo-nota,
+            #sp-modal-arqueo-cajero button { font-size: 12.5px !important; padding: 6px 12px !important; }
+          }
+        `;
+        backdrop.appendChild(styleResp);
         document.body.appendChild(backdrop);
+
         const input = backdrop.querySelector('#sp-arqueo-contado');
         const diff = backdrop.querySelector('#sp-arqueo-diferencia');
+        const inputFondoProx = backdrop.querySelector('#sp-arqueo-fondo-prox');
+        const retiroEfDiv = backdrop.querySelector('#sp-arqueo-retiro-ef');
+        const inputDig = backdrop.querySelector('#sp-arqueo-digital-contado');
+        const diffDig = backdrop.querySelector('#sp-arqueo-diff-digital');
+        const inputFondoDigProx = backdrop.querySelector('#sp-arqueo-fondo-dig-prox');
+        const btnConfirmarArqueo = backdrop.querySelector('#sp-arqueo-confirmar');
+        const notaArqueo = backdrop.querySelector('#sp-arqueo-nota');
+
+        const actualizarCalculos = () => {
+          const contadoActual = spParsearMonto(input.value);
+          const fondoProxVal = Math.max(0, Number.isFinite(spParsearMonto(inputFondoProx.value)) ? spParsearMonto(inputFondoProx.value) : 0);
+          if (input.value.trim() === '') {
+            diff.textContent = '—';
+            diff.style.color = txtMain;
+            retiroEfDiv.textContent = 'Efectivo a retirar: $0,00';
+          } else {
+            const contadoNum = Number.isFinite(contadoActual) ? contadoActual : 0;
+            const retiro = Math.max(0, contadoNum - fondoProxVal);
+            retiroEfDiv.textContent = 'Efectivo a retirar: $' + formatearMoneda(retiro);
+            if (ciego) {
+              diff.textContent = 'Oculta (corte ciego)';
+            } else {
+              const diferencia = +(contadoNum - totalEfectivoEsperado).toFixed(2);
+              diff.textContent = diferencia === 0 ? 'Exacto ($0,00)' : ((diferencia > 0 ? 'Sobrante: +$' : 'Faltante: -$') + formatearMoneda(Math.abs(diferencia)));
+              diff.style.color = diferencia < 0 ? '#ef4444' : diferencia > 0 ? '#10b981' : (oscuro ? '#6ee7b7' : '#15803d');
+            }
+          }
+
+          const digNum = Number.isFinite(spParsearMonto(inputDig.value)) ? spParsearMonto(inputDig.value) : 0;
+          if (ciego) {
+            diffDig.textContent = 'Oculta';
+          } else {
+            const difD = +(digNum - totalDigitalEsperado).toFixed(2);
+            diffDig.textContent = difD === 0 ? 'Exacto ($0,00)' : ((difD > 0 ? 'Sobrante: +$' : 'Faltante: -$') + formatearMoneda(Math.abs(difD)));
+            diffDig.style.color = difD < 0 ? '#ef4444' : difD > 0 ? '#38bdf8' : (oscuro ? '#7dd3fc' : '#0369a1');
+          }
+        };
+
+        input.addEventListener('input', () => { spFormatearMontoEnVivo(input); actualizarCalculos(); });
+        inputFondoProx.addEventListener('input', () => { spFormatearMontoEnVivo(inputFondoProx); actualizarCalculos(); });
+        inputDig.addEventListener('input', () => { spFormatearMontoEnVivo(inputDig); actualizarCalculos(); });
+        inputFondoDigProx.addEventListener('input', () => { spFormatearMontoEnVivo(inputFondoDigProx); });
+
+        const enviarConEnterArqueo = (ev) => {
+          if (ev.key === 'Enter' && !ev.shiftKey) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (btnConfirmarArqueo && !btnConfirmarArqueo.disabled) btnConfirmarArqueo.click();
+          }
+        };
+        [input, inputFondoProx, inputDig, inputFondoDigProx, notaArqueo].forEach(el => {
+          if (el) el.addEventListener('keydown', enviarConEnterArqueo);
+        });
+
         const cancelar = () => { backdrop.remove(); resolve(null); };
         backdrop.querySelector('#sp-arqueo-cancelar').onclick = cancelar;
         backdrop.addEventListener('click', e => { if (e.target === backdrop) cancelar(); });
-        input.addEventListener('input', () => {
-          if (input.value === '') { diff.textContent = 'Diferencia: —'; diff.style.color = '#243449'; return; }
-          spFormatearMontoEnVivo(input);
-          const contadoActual = spParsearMonto(input.value);
-          
-          
-          if (!d.corteAdministrador && spOcultarEsperadoCajaActual()) { diff.textContent = 'Diferencia: Oculta (corte ciego)'; return; } const diferencia = (Number.isFinite(contadoActual) ? contadoActual : 0) - Number(d.totalCaja || 0);
-          diff.textContent = (diferencia > 0 ? 'Sobrante: $' : diferencia < 0 ? 'Faltante: $' : 'Caja exacta: $') + formatearMoneda(Math.abs(diferencia));
-          diff.style.color = diferencia < 0 ? '#c02929' : diferencia > 0 ? '#14804a' : (oscuro ? '#ffffff' : '#243449');
-        });
-        backdrop.querySelector('#sp-arqueo-confirmar').onclick = () => {
-          if (input.value.trim() === '' || !Number.isFinite(spParsearMonto(input.value)) || spParsearMonto(input.value) < 0) { alert('Ingresá el efectivo contado (un monto igual o mayor a cero).'); input.focus(); return; }
+
+        btnConfirmarArqueo.onclick = () => {
+          if (input.value.trim() === '' || !Number.isFinite(spParsearMonto(input.value)) || spParsearMonto(input.value) < 0) {
+            alert('Ingresá el efectivo contado en caja (un monto igual o mayor a cero).');
+            input.focus();
+            return;
+          }
           const contado = spParsearMonto(input.value);
-          resolve({contado, diferencia:+(contado - Number(d.totalCaja || 0)).toFixed(2), nota:backdrop.querySelector('#sp-arqueo-nota').value.trim(), formatoCorte:backdrop.querySelector('input[name="sp-formato-corte"]:checked')?.value || 'resumen'});
+          const fondoProxEf = Math.max(0, Number.isFinite(spParsearMonto(inputFondoProx.value)) ? spParsearMonto(inputFondoProx.value) : 0);
+          const digitalContado = Math.max(0, Number.isFinite(spParsearMonto(inputDig.value)) ? spParsearMonto(inputDig.value) : totalDigitalEsperado);
+          const fondoProxDig = Math.max(0, Number.isFinite(spParsearMonto(inputFondoDigProx.value)) ? spParsearMonto(inputFondoDigProx.value) : 0);
+          const diferencia = +(contado - totalEfectivoEsperado).toFixed(2);
+          const diferenciaDigital = +(digitalContado - totalDigitalEsperado).toFixed(2);
+
+          try {
+            localStorage.setItem('sp_fondo_proximo_turno_efectivo', String(fondoProxEf));
+            localStorage.setItem('sp_fondo_proximo_turno_digital', String(fondoProxDig));
+          } catch (_) {}
+
+          const notaUsuario = notaArqueo.value.trim();
+          const resumenExtra = `Fondo próx. turno: $${formatearMoneda(fondoProxEf)} (Ef.) / $${formatearMoneda(fondoProxDig)} (Dig.) · Retiro ef.: $${formatearMoneda(Math.max(0, contado - fondoProxEf))} · Digital real: $${formatearMoneda(digitalContado)}`;
+          const notaFinal = notaUsuario ? `${notaUsuario} | ${resumenExtra}` : resumenExtra;
+
+          resolve({
+            contado,
+            diferencia,
+            digitalEsperado: totalDigitalEsperado,
+            digitalContado,
+            diferenciaDigital,
+            fondoProximoTurnoEfectivo: fondoProxEf,
+            fondoProximoTurnoDigital: fondoProxDig,
+            efectivoRetirado: +Math.max(0, contado - fondoProxEf).toFixed(2),
+            nota: notaFinal,
+            formatoCorte: backdrop.querySelector('input[name="sp-formato-corte"]:checked')?.value || 'resumen'
+          });
           backdrop.remove();
         };
+
         input.focus();
       });
     }
-
     async function spCerrarTurno() {
+      if (typeof spTienePermiso === 'function' && !spTienePermiso('caja')) return;
       if(spVisorBloquearOperacion()) return;
       if (spEsAdministrador()) { await spCerrarCorteAdministrador(); return; }
       // Permitir que todo cajero cierre su propio turno abierto; no requiere permiso 'caja'.
@@ -14577,17 +16578,42 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
             turnoReparado.cerrado = true;
             turnoReparado.cerradoEn = turnoReparado.cerradoEn || (corteExistente && corteExistente.horaCierre) || new Date().toLocaleString();
           }
-          if (caja.turnoActivo && String(caja.turnoActivo.id) === String(d.turno.id)) {
-            caja.turnoActivo = (caja.turnos || []).find(t => t && !t.cerrado && String(t.id) !== String(d.turno.id)) || null;
+          (caja.turnos || []).forEach(t => {
+            if (t && !t.cerrado && String(t.usuario ?? t.cajero ?? '').trim().toLowerCase() === usuarioExacto.trim().toLowerCase()) {
+              t.cerrado = true;
+              t.cerradoEn = t.cerradoEn || new Date().toLocaleString();
+            }
+          });
+          if (caja.turnoActivo && String(caja.turnoActivo.usuario ?? caja.turnoActivo.cajero ?? '').trim().toLowerCase() === usuarioExacto.trim().toLowerCase()) {
+            caja.turnoActivo = (caja.turnos || []).find(t => t && !t.cerrado) || null;
           }
           caja.cerrada = !(caja.turnos || []).some(t => t && !t.cerrado);
           spSet(SP_KEYS.CAJA, caja);
+          if (typeof spSyncGuardarRemoto === 'function' && (spSyncActivo() || spSyncEsWifiLocal())) {
+            try { spSyncGuardarRemoto(spSyncPayloadLocal()); } catch (e) {}
+          }
         }
         spRenderCorte();
         if (corteDuplicado) {
           spTurnoActualId = null;
           spFondoInicialActual = 0;
-          try { spCerrarSesion(); } catch (e) { console.warn('No se pudo finalizar la sesión tras recuperar un cierre existente:', e); }
+          const corteExistenteWifi = (caja.cortes || []).find(c => c && String(c.turnoId || '') === String(d.turno.id)) || { turnoId: d.turno.id, usuario: usuarioExacto, cajero: usuarioExacto, cerradoEnISO: new Date().toISOString() };
+          if (typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal() && typeof spV3RPC === 'function') {
+            try {
+              const respWifi = await spV3RPC('sp_v3_cli_cerrar_turno', {
+                p_negocio_id: spSyncNegocioId(),
+                p_usuario: usuarioExacto,
+                p_turno_id: String(d.turno.id),
+                p_turno: { ...d.turno, cerrado: true, cerradoEn: new Date().toLocaleString() },
+                p_corte: corteExistenteWifi
+              });
+              if (respWifi && respWifi.payload && typeof spSyncAplicarPayloadSinRender === 'function') {
+                spSyncAplicarPayloadSinRender(respWifi.payload);
+              }
+            } catch (eWifi) { console.warn('Sync cierre turno Wi-Fi Local:', eWifi); }
+          }
+          if (typeof spGuardarSesionActiva === 'function') spGuardarSesionActiva();
+          if (typeof spRenderCorte === 'function') spRenderCorte();
           await spMostrarDialogoNube({
             icono: 'ℹ️', titulo: 'Turno ya cerrado',
             mensaje: `El turno de ${usuarioExacto} ya tenía un corte guardado. Se recuperó el cierre sin crear un duplicado.`,
@@ -14649,8 +16675,13 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       } else {
         caja.turnos.push({ ...d.turno, cerrado: true, cerradoEn: ahora.toLocaleString() });
       }
-      const otroTurnoAbierto = (caja.turnos || []).find(t => t && !t.cerrado && String(t.id) !== String(d.turno.id) && String(t.usuario ?? t.cajero ?? '') === usuarioExacto) || null;
-      caja.turnoActivo = otroTurnoAbierto || (caja.turnos || []).find(t => t && !t.cerrado) || null;
+      (caja.turnos || []).forEach(t => {
+        if (t && !t.cerrado && String(t.usuario ?? t.cajero ?? '').trim().toLowerCase() === usuarioExacto.trim().toLowerCase()) {
+          t.cerrado = true;
+          t.cerradoEn = t.cerradoEn || ahora.toLocaleString();
+        }
+      });
+      caja.turnoActivo = (caja.turnos || []).find(t => t && !t.cerrado) || null;
       caja.cerrada = !(caja.turnos || []).some(t => t && !t.cerrado);
       spSet(SP_KEYS.CAJA, caja);
       localStorage.setItem('sp_turno_inicio_ts', String(Date.now()));
@@ -14667,10 +16698,15 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
           if (spOfflineObtenerPendientes().length === 0 && !spSyncPrimeraCarga && !spSyncEstaCongelado()) {
             await spSyncConfirmarCierreTurno(corte, d.turno);
             datosCompartidosNubeGuardados = true;
+          } else if (typeof spOfflineEncolarCierreTurno === 'function') {
+            spOfflineEncolarCierreTurno(corte, d.turno);
           }
-        } catch (syncError) { console.warn('Datos compartidos del cierre pendientes de sincronizar:', syncError); }
+        } catch (syncError) {
+          console.warn('Datos compartidos del cierre pendientes de sincronizar:', syncError);
+          if (typeof spOfflineEncolarCierreTurno === 'function') spOfflineEncolarCierreTurno(corte, d.turno);
+        }
         if (datosCompartidosNubeGuardados && cierreNubeGuardado) spSyncStatus('Cierre y datos guardados · ' + new Date().toLocaleTimeString(), 'ok');
-        else spSyncStatus('Cierre local · sincronización pendiente de confirmar', 'error');
+        else spSyncStatus('Cierre local guardado · se enviará al conectar PC 1', 'error');
       }
       // Leer la base central después de confirmar el cierre evita respaldar el
       // localStorage incompleto de una caja secundaria.
@@ -14687,7 +16723,8 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       spImprimirCorteGuardado(corte.id, ventasDelTurno);
       spTurnoActualId = null;
       spFondoInicialActual = 0;
-      spCerrarSesion();
+      if (typeof spGuardarSesionActiva === 'function') spGuardarSesionActiva();
+      if (typeof spRenderCorte === 'function') spRenderCorte();
       spMostrarDialogoCorteGuardado({
         respaldoConfirmado:respaldoProtegidoTurnoGuardado,
         errorRespaldo:errorRespaldoProtegidoTurno,
@@ -14763,6 +16800,15 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
             return `<div style="margin:3px 0;color:${color};"><strong>${etiqueta}</strong> · ${hora}<br/>${concepto}<br/><strong>${esEntrada ? '+' : '−'} $${monto}</strong></div>`;
           }).join('')}`
         : '<hr/><strong>ENTRADAS Y SALIDAS</strong><br/>Sin movimientos registrados';
+      const ventasCreditoCorte = (Array.isArray(ventasParaImprimir) ? ventasParaImprimir : []).map(v => ({ v, montoCred: spMontoCreditoVentaCorte(v) })).filter(x => x.montoCred > 0);
+      const bloqueCreditoCorte = ventasCreditoCorte.length
+        ? `<hr/><strong>DETALLE DE CRÉDITO / FIADO</strong><br/>${ventasCreditoCorte.map(({ v, montoCred: mc }) => {
+            const cliNombre = escaparDetalleCorte(spNombreClienteVentaCorte(v));
+            const horaVenta = escaparDetalleCorte(v.hora || '');
+            const montoCred = formatearMoneda(mc);
+            return `<div style="margin:3px 0;"><strong>${cliNombre}</strong> · ${horaVenta}<br/><strong>$${montoCred}</strong></div>`;
+          }).join('')}`
+        : '';
       const detalleVentasImpresion = formatoCorte === 'detallado'
         ? `<hr/><strong>DETALLE DE MERCADERÍA VENDIDA (AGRUPADA)</strong><br/>${lineasDetalleAgrupado() || 'Detalle de productos no disponible'}${bloqueDevoluciones}`
         : bloqueDevoluciones;
@@ -14775,8 +16821,8 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const bloqueDiferenciaArqueo = corte.efectivoContado !== undefined && corte.efectivoContado !== null ? `<br/><strong>EFECTIVO CONTADO (DECLARADO): $${formatearMoneda(Number(corte.efectivoContado))}</strong><br/><strong>${diferenciaArqueo > 0 ? 'SOBRANTE' : diferenciaArqueo < 0 ? 'FALTANTE' : 'CAJA EXACTA'}: $${formatearMoneda(Math.abs(diferenciaArqueo))}</strong>` : '';
       const notaArqueoEscapada = String(corte.notaArqueo || '').replace(/[&<>"']/g, c => ({'&':'&','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const bloqueNotaArqueo = notaArqueoEscapada ? `<br/><strong>Nota del cierre:</strong> ${notaArqueoEscapada}` : '';
-      div.innerHTML = `<div style="text-align:center"><strong>${nombreNegocio.toUpperCase()}</strong><br/><small>Sistemas Pala POS</small><br/>${corte.corteAdministrador ? 'CORTE ADMINISTRATIVO' : 'CORTE DE TURNO'}<br/>Cajero: ${corte.cajero}<br/>Fecha: ${corte.fechaISO}<br/>Cierre: ${corte.horaCierre}<br/>Duración del turno: ${corte.duracionTurno || (corte.inicioTs ? spFormatearDuracionTurno(corte.inicioTs, corte.cerradoEnISO ? Date.parse(corte.cerradoEnISO) : Date.now()) : 'No disponible')}<hr/></div>Fondo inicial: $${formatearMoneda(Number(corte.fondoInicial))}<br/>Ventas efectivo: $${formatearMoneda(efectivoImpresion)}<br/>Tarjeta: $${formatearMoneda(tarjetaImpresion)}<br/>Transferencias: $${formatearMoneda(transferenciaImpresion)}<br/>Entradas: $${formatearMoneda(Number(corte.entradas))}<br/>Salidas: $${formatearMoneda(Number(corte.salidas))}<br/>Crédito: $${formatearMoneda(creditoImpresion)}${bloqueMovimientosCaja}<hr/><strong>VENTAS NETAS: $${formatearMoneda(totalVendidoCorte)}</strong><br/>Costo de mercadería: $${formatearMoneda(costoCorte)}<br/><strong>GANANCIA BRUTA: $${formatearMoneda(gananciaCorte)}</strong>${avisoRentabilidad}<hr/><strong>EFECTIVO ESPERADO: $${formatearMoneda(Number(corte.totalCaja))}</strong>${bloqueDiferenciaArqueo}${bloqueNotaArqueo}${bloqueResumenPromosImpresion}${detalleVentasImpresion} `;
-      if (!corte.corteAdministrador && !spEsAdministrador() && spTienePermiso('ocultarTicketCorte')) { alert('✓ Turno cerrado y corte guardado correctamente.'); } else { spAbrirComprobanteModal(div.innerHTML, corte.corteAdministrador ? 'Corte administrativo' : 'Corte de turno'); }
+      div.innerHTML = `<div style="text-align:center"><strong>${nombreNegocio.toUpperCase()}</strong><br/><small>Sistemas Pala POS</small><br/>${corte.corteAdministrador ? 'CORTE ADMINISTRATIVO' : 'CORTE DE TURNO'}<br/>Cajero: ${corte.cajero}<br/>Fecha: ${corte.fechaISO}<br/>Cierre: ${corte.horaCierre}<br/>Duración del turno: ${corte.duracionTurno || (corte.inicioTs ? spFormatearDuracionTurno(corte.inicioTs, corte.cerradoEnISO ? Date.parse(corte.cerradoEnISO) : Date.now()) : 'No disponible')}<hr/></div>Fondo inicial: $${formatearMoneda(Number(corte.fondoInicial))}<br/>Ventas efectivo: $${formatearMoneda(efectivoImpresion)}<br/>Tarjeta: $${formatearMoneda(tarjetaImpresion)}<br/>Transferencias: $${formatearMoneda(transferenciaImpresion)}<br/>Entradas: $${formatearMoneda(Number(corte.entradas))}<br/>Salidas: $${formatearMoneda(Number(corte.salidas))}<br/>Crédito: $${formatearMoneda(creditoImpresion)}${bloqueMovimientosCaja}${bloqueCreditoCorte}<hr/><strong>VENTAS NETAS: $${formatearMoneda(totalVendidoCorte)}</strong><br/>Costo de mercadería: $${formatearMoneda(costoCorte)}<br/><strong>GANANCIA BRUTA: $${formatearMoneda(gananciaCorte)}</strong>${avisoRentabilidad}<hr/><strong>EFECTIVO ESPERADO: $${formatearMoneda(Number(corte.totalCaja))}</strong>${bloqueDiferenciaArqueo}${bloqueNotaArqueo}${bloqueResumenPromosImpresion}${detalleVentasImpresion} `;
+      if (!corte.corteAdministrador && !spEsAdministrador() && spTienePermiso('ocultarTicketCorte', false)) { alert('✓ Turno cerrado y corte guardado correctamente.'); } else { spAbrirComprobanteModal(div.innerHTML, corte.corteAdministrador ? 'Corte administrativo' : 'Corte de turno'); }
     }
 
     function spImprimirCorteCompleto() {
@@ -14979,9 +17025,28 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
         const sumar=actualizados?confirm('Se detectaron '+actualizados+' códigos existentes.\n\nAceptar = SUMAR el stock importado al stock actual.\nCancelar = REEMPLAZAR el stock por el de la planilla.\n\nLos precios y datos se actualizarán en ambos casos.') : false;
         if(!confirm('Importar '+nuevos+' productos nuevos y actualizar '+actualizados+' existentes?'+(actualizados?'\nModo de stock: '+(sumar?'SUMAR':'REEMPLAZAR')+'.':'')+'\nNo se modificarán ventas, movimientos ni caja.'))return;
         preparados.forEach(p=>{const idx=mapa.get(String(p.codigo));if(idx===undefined){mapa.set(String(p.codigo),existentes.length);existentes.push(p);}else{const viejo=existentes[idx];existentes[idx]={...viejo,codigo:p.codigo,desc:p.desc,depto:p.depto,costo:p.costo,venta:p.venta,stockMin:p.stockMin,stock:sumar?Number(viejo.stock||0)+p.stock:p.stock};}});
-        spSet(SP_KEYS.PRODUCTOS,existentes);if(typeof spSyncGuardarStockSeguro==='function')spSyncGuardarStockSeguro(existentes);
+        spSet(SP_KEYS.PRODUCTOS,existentes);
+        if(typeof spSyncQuitarEliminado==='function'){
+          preparados.forEach(p=>{ try{ spSyncQuitarEliminado(p.codigo); }catch(_){} });
+        }
+        if(typeof spSyncGuardarStockSeguro==='function')spSyncGuardarStockSeguro(existentes);
+        if(typeof spSyncActivo==='function' && spSyncActivo() && typeof spSyncGuardarRemoto==='function'){
+          for(let intentoImp=0; intentoImp<3; intentoImp++){
+            try{
+              const payloadImp=spSyncPayloadLocal();
+              payloadImp[SP_KEYS.PRODUCTOS]=existentes;
+              if(typeof spSyncObtenerEliminados==='function') payloadImp.sp_productos_eliminados=spSyncObtenerEliminados();
+              const respImp=await spSyncGuardarRemoto(payloadImp);
+              if(respImp && typeof spSyncAplicarPayloadSinRender==='function') spSyncAplicarPayloadSinRender(respImp);
+              break;
+            }catch(errImp){
+              if(intentoImp===2) console.warn('Sync post-importación Excel:', errImp);
+              else if(typeof spSyncCargar==='function'){ try{ await spSyncCargar(); }catch(_){} }
+            }
+          }
+        }
         if(typeof spRenderProductos==='function')spRenderProductos();if(typeof spActualizarReporteInventario==='function')spActualizarReporteInventario();
-        alert('Se importaron '+nuevos+' productos nuevos y se actualizaron '+actualizados+' existentes.'+(errores.length?'\nFilas omitidas por datos inválidos: '+errores.length+'.':'')+'\nSe guardó el inventario local y se programó el respaldo/sincronización.');
+        alert('Se importaron '+nuevos+' productos nuevos y se actualizaron '+actualizados+' existentes.'+(errores.length?'\nFilas omitidas por datos inválidos: '+errores.length+'.':'')+'\nInventario sincronizado correctamente.');
       }catch(e){alert('Error al importar: '+(e.message||e));}finally{input.value='';}
     }
     // RESPALDO AUTOMÁTICO EN SUPABASE
@@ -15408,7 +17473,7 @@ body.dark-mode #modal-cobro #cobro-cambio-lbl.sp-cobro-restante:not(.falta):not(
       const negocio = String(spSyncNegocioId() || '').trim();
       if (!negocio) { alert('No se pudo identificar el código CLI del negocio.'); return; }
       if (!spSyncActivo() && !spSyncEsCajaSola()) { alert('Primero elegí Caja sola o Multicaja desde el botón NUBE.'); return; }
-      if (!navigator.onLine) { alert('No hay conexión a internet. No se guardó la copia protegida.'); return; }
+      if (!navigator.onLine && !(typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal())) { alert('No hay conexión a internet. No se guardó la copia protegida.'); return; }
       const payload = spSyncPayloadLocal();
       const productos = Array.isArray(payload[SP_KEYS.PRODUCTOS]) ? payload[SP_KEYS.PRODUCTOS] : [];
       const ventas = Array.isArray(payload[SP_KEYS.VENTAS]) ? payload[SP_KEYS.VENTAS] : [];
@@ -15467,7 +17532,7 @@ No fue necesario hacer un corte de caja.`);
         await spDialogoCopiaProtegida('Primero elegí Caja sola o Multicaja desde el botón NUBE.', false);
         return;
       }
-      if (!navigator.onLine) {
+      if (!navigator.onLine && !(typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal())) {
         await spDialogoCopiaProtegida('No hay conexión a internet. No se modificó ningún dato.', false);
         return;
       }
@@ -15706,9 +17771,54 @@ No fue necesario hacer un corte de caja.`);
     function spOfflineRestablecerConexion(){}
     function spOfflineVerificarConexion(){return Promise.resolve(true);}
     function spOfflineSincronizarReposiciones(){return Promise.resolve(false);}
-    function spOfflineGuardarPendientes(q){return;}
+    const SP_OFFLINE_VENTAS_KEY = 'sp_ventas_pendientes_offline_v1';
+    const SP_OFFLINE_TURNOS_KEY = 'sp_turnos_pendientes_offline_v1';
+    function spOfflineGuardarPendientes(q){
+      try { localStorage.setItem(SP_OFFLINE_VENTAS_KEY, JSON.stringify(Array.isArray(q) ? q : [])); } catch (e) { console.warn('Cola ventas offline:', e); }
+    }
+    function spOfflineObtenerPendientes(){
+      try { const a = JSON.parse(localStorage.getItem(SP_OFFLINE_VENTAS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+    }
+    function spOfflineObtenerTurnosPendientes(){
+      try { const a = JSON.parse(localStorage.getItem(SP_OFFLINE_TURNOS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+    }
+    function spOfflineGuardarTurnosPendientes(q){
+      try { localStorage.setItem(SP_OFFLINE_TURNOS_KEY, JSON.stringify(Array.isArray(q) ? q : [])); } catch (e) { console.warn('Cola turnos offline:', e); }
+    }
+    function spOfflineEncolarCierreTurno(corte, turno){
+      if (!corte || !corte.turnoId) return;
+      const cola = spOfflineObtenerTurnosPendientes().filter(x => String(x?.corte?.turnoId || '') !== String(corte.turnoId));
+      cola.push({ corte: JSON.parse(JSON.stringify(corte)), turno: turno ? JSON.parse(JSON.stringify(turno)) : null, ts: Date.now() });
+      spOfflineGuardarTurnosPendientes(cola);
+    }
+    async function spOfflineSincronizarTurnosPendientes(){
+      if (!spSyncActivo() || (!navigator.onLine && !spSyncEsWifiLocal()) || spSyncEnCurso) return false;
+      const cola = spOfflineObtenerTurnosPendientes();
+      if (!cola.length) return true;
+      spSyncEnCurso = true;
+      try {
+        for (const item of cola) {
+          await spSyncConfirmarCierreTurno(item.corte, item.turno);
+          spOfflineGuardarTurnosPendientes(spOfflineObtenerTurnosPendientes().filter(x => String(x?.corte?.turnoId || '') !== String(item.corte.turnoId)));
+        }
+        spSyncStatus('Cortes de turno sincronizados con PC 1 · ' + new Date().toLocaleTimeString(), 'ok');
+        return true;
+      } catch (e) {
+        console.warn('Cortes de turno pendientes de PC 1:', e);
+        return false;
+      } finally {
+        spSyncEnCurso = false;
+      }
+    }
+    setInterval(() => {
+      if (!spSyncActivo() || spSyncEnCurso) return;
+      if (spOfflineObtenerPendientes().length) {
+        spOfflineSincronizarVentasPendientes().then(ok => { if (ok && spOfflineObtenerTurnosPendientes().length) spOfflineSincronizarTurnosPendientes(); });
+      } else if (spOfflineObtenerTurnosPendientes().length) {
+        spOfflineSincronizarTurnosPendientes();
+      }
+    }, 3000);
     function spOfflineGuardarReposiciones(q){return;}
-    function spOfflineObtenerPendientes(){return [];}
     function spOfflineObtenerReposiciones(){return [];}
     function spOfflineEncolarReposicion(){return;}
     spOffline24hIniciar();
@@ -15794,7 +17904,7 @@ No fue necesario hacer un corte de caja.`);
       overlay.style.setProperty('align-items', loginElectronCompacto ? 'stretch' : 'center', 'important');
       overlay.style.setProperty('justify-content', 'center', 'important');
       overlay.style.setProperty('box-sizing', 'border-box', 'important');
-      overlay.style.setProperty('padding', loginElectronCompacto ? '0' : '16px', 'important');
+      overlay.style.setProperty('padding', '0px', 'important'); overlay.style.setProperty('background', 'transparent', 'important');
       overlay.style.setProperty('overflow', loginElectronCompacto ? 'hidden' : 'auto', 'important');
 
       if (loginElectronCompacto) {
@@ -15808,7 +17918,7 @@ No fue necesario hacer un corte de caja.`);
         tarjeta.style.setProperty('max-width', '480px', 'important');
         tarjeta.style.setProperty('min-width', '0', 'important');
         tarjeta.style.setProperty('height', loginElectronCompacto ? '100%' : 'auto', 'important');
-        tarjeta.style.setProperty('min-height', loginElectronCompacto ? '0' : '680px', 'important');
+        tarjeta.style.setProperty('min-height', 'auto', 'important');
         tarjeta.style.setProperty('max-height', loginElectronCompacto ? '100%' : 'calc(100vh - 32px)', 'important');
         tarjeta.style.setProperty('margin', loginElectronCompacto ? '0' : 'auto', 'important');
         tarjeta.style.setProperty('padding', loginElectronCompacto ? '16px 22px' : '36px 34px', 'important');
@@ -15852,6 +17962,7 @@ No fue necesario hacer un corte de caja.`);
         if (correo && !correo.value) correo.value = contactoGuardado.correo || contactoGuardado.email || '';
       } catch (e) {}
       if (portada) portada.style.display = 'none';
+      try { if (window.spElectron && window.spElectron.modoRegistro) window.spElectron.modoRegistro(true); } catch (e) {}
       if (registro) document.body.classList.remove('sp-autenticado'); spCentrarTarjetaAccesoPala('registro');
       // En la primera apertura no se permite volver a la portada: primero
       // debe completarse el registro del negocio.
@@ -15894,6 +18005,7 @@ No fue necesario hacer un corte de caja.`);
       const login = document.getElementById('pantalla-login');
       if (registro) registro.style.display = 'none';
       if (portada) portada.style.display = 'none';
+      try { if (window.spElectron && window.spElectron.modoRegistro) window.spElectron.modoRegistro(false); } catch (e) {}
       if (login) login.style.display = 'flex';
       spActualizarListaLogin();
       const usuario = document.getElementById('login-usuario');
@@ -15983,7 +18095,7 @@ No fue necesario hacer un corte de caja.`);
             <div style="display:flex; justify-content:center; align-items:center; height:100vh; background:#0f172a; color:white; font-family:'Segoe UI', sans-serif; text-align:center; padding:20px;">
               <div style="background:#1e293b; padding:35px; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,0.6); max-width:460px; border:1px solid #334155;">
                 <h2 style="color:#ef4444; margin-top:0; font-size:22px;">Licencia Suspendida o Vencida</h2>
-                <p style="font-size:15px; color:#e2e8f0; line-height:1.5;">${resultado.message}</p>
+                <p style="font-size:15px; color:' + (esOscuro ? '#e2e8f0' : '#0f172a') + '; line-height:1.5;">${resultado.message}</p>
                 <div style="background:#0f172a; padding:12px; border-radius:8px; margin:20px 0; border:1px dashed #475569;">
                   <span style="font-size:12px; color:#94a3b8; display:block;">TU ID DE CLIENTE:</span>
                   <strong style="font-size:18px; color:#38bdf8; letter-spacing:1px;">${clientId}</strong>
@@ -16173,6 +18285,7 @@ No fue necesario hacer un corte de caja.`);
       if (!comercioRegistrado) {
         // Primera apertura real: el registro tiene prioridad absoluta sobre login.
         if (spLoginInicio) spLoginInicio.style.display = 'none';
+        try { if (window.spElectron && window.spElectron.modoRegistro) window.spElectron.modoRegistro(true); } catch (e) {}
         if (registroInicial) { registroInicial.style.display = 'flex'; document.body.classList.remove('sp-autenticado'); spCentrarTarjetaAccesoPala('registro'); }
         if (btnVolverInicial) btnVolverInicial.style.display = 'none';
         document.body.classList.remove('sp-electron-compact-access');
@@ -16471,12 +18584,12 @@ No fue necesario hacer un corte de caja.`);
       });
     });
 
-    const totalGanancia = Number((totalRecaudado - totalCosto).toFixed(2));
+    const totalGanancia = Number((totalRecaudado - totalCosto).toFixed(2)); const _recExacto = Number((totalCosto + totalGanancia).toFixed(2));
     const totalUnidadesEl = document.getElementById('sp-mv-total-unidades');
     const totalRecaudadoEl = document.getElementById('sp-mv-total-recaudado');
     const totalGananciaEl = document.getElementById('sp-mv-total-ganancia');
     if (totalUnidadesEl) totalUnidadesEl.textContent = totalUnidades.toLocaleString('es-AR', { maximumFractionDigits: 3 });
-    if (totalRecaudadoEl) totalRecaudadoEl.textContent = spNumeroMonedaMasVendidos(totalRecaudado);
+    if (totalRecaudadoEl) totalRecaudadoEl.textContent = spNumeroMonedaMasVendidos(_recExacto);
     if (totalGananciaEl) {
       totalGananciaEl.textContent = (totalGanancia > 0 ? '+' : '') + spNumeroMonedaMasVendidos(totalGanancia);
       totalGananciaEl.classList.toggle('sp-mv-perdida', totalGanancia < 0);
@@ -16507,8 +18620,7 @@ No fue necesario hacer un corte de caja.`);
       });
     }
 
-    const encontrados = filas.length;
-    filas = filas.slice(0, 100);
+    const encontrados = filas.length; filas = filas.slice(0, 100); if (totalRecaudadoEl) totalRecaudadoEl.textContent = spNumeroMonedaMasVendidos(filas.reduce((s, r) => s + Number(r.recaudado || 0), 0));
     if (contador) {
       const etiqueta = spTipoMasVendidos === 'mas' ? 'más vendidos' : 'menos vendidos';
       contador.textContent = `Top 100 ${etiqueta} · ${encontrados} encontrados`;
@@ -16528,9 +18640,10 @@ No fue necesario hacer un corte de caja.`);
             <td class="num sp-mv-ganancia ${ganancia < 0 ? 'sp-mv-perdida' : ''}"><strong>${ganancia > 0 ? '+' : ''}${spNumeroMonedaMasVendidos(ganancia)}</strong></td>
           </tr>`;
         }).join('')
-      : '<tr><td class="center sp-sin-resultados" colspan="6">No hay productos para mostrar en este período.</td></tr>';
+      : '<tr><td class="center sp-sin-resultados" colspan="6">No hay productos para mostrar en este período.</td></tr>'; try { const sU = filas.reduce((acc, r) => acc + Number(r.vendidos || 0), 0); const sR = filas.reduce((acc, r) => acc + Number(r.recaudado || 0), 0); const sG = filas.reduce((acc, r) => acc + Number(r.ganancia || 0), 0); const eU = document.getElementById('sp-mv-total-unidades'); const eR = document.getElementById('sp-mv-total-recaudado'); const eG = document.getElementById('sp-mv-total-ganancia'); if (eU) eU.textContent = sU.toLocaleString('es-AR', { maximumFractionDigits: 3 }); if (eR) eR.textContent = spNumeroMonedaMasVendidos(sR); if (eG) eG.textContent = (sG > 0 ? '+' : '') + spNumeroMonedaMasVendidos(sG); } catch (_) {}
   };
 
+  
   window.spCambiarPeriodoMasVendidos = function(periodo) {
     spPeriodoMasVendidos = ['dia','semana','mes'].includes(periodo) ? periodo : 'dia';
     ['dia','semana','mes'].forEach(p => {
@@ -16549,6 +18662,7 @@ No fue necesario hacer un corte de caja.`);
     window.spRenderMasVendidos();
   };
 
+  setTimeout(() => { const _elR = document.getElementById('sp-mv-total-recaudado'); if (_elR && !_elR._spObs) { _elR._spObs = new MutationObserver(() => { if (typeof window._spSumaFilaRec === 'number') { const _ok = spNumeroMonedaMasVendidos(window._spSumaFilaRec); if (_elR.textContent !== _ok) _elR.textContent = _ok; } }); _elR._spObs.observe(_elR, { childList: true, characterData: true, subtree: true }); } }, 300);
   window.spAbrirVistaMasVendidos = function() {
     const tab = document.getElementById('tab-productos');
     const vista = document.getElementById('vista-mas-vendidos');
@@ -17265,8 +19379,7 @@ window.spPalaBotConsultar=ask;window.spPalaBotRevisarStock=stockCheck;window.spP
       }
     } catch (_) {}
   }
-  function spRestaurarFoco(forzar) {
-    if (spRestaurando || spHayModalAbierto()) return;
+  function spRestaurarFoco(forzar) { if (!document.body.classList.contains('sp-autenticado') || spRestaurando || spHayModalAbierto()) return;
     const actual = document.activeElement;
     const perdido = !actual || actual === document.body || actual === document.documentElement ||
       !spElementoVisible(actual);
@@ -17325,6 +19438,7 @@ window.spPalaBotConsultar=ask;window.spPalaBotRevisarStock=stockCheck;window.spP
 
       toast.append(btnCerrar, texto, ayuda);
       overlay.appendChild(toast);
+      overlay.dataset.abiertoEn = String(Date.now());
       document.body.appendChild(overlay);
       spToastActivo = overlay;
 
@@ -18657,7 +20771,8 @@ function spArcaMostrarResultadoEmision(r,items,out){
     let overlay=document.getElementById('sp-mp-dynamic-pay-overlay');if(overlay)return overlay;
     overlay=document.createElement('div');overlay.id='sp-mp-dynamic-pay-overlay';
     overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="sp-mp-dynamic-pay-title"><header><h2 id="sp-mp-dynamic-pay-title">💳 Cobro con Mercado Pago</h2><p>Escaneá el QR con la aplicación de Mercado Pago para pagar el importe exacto.</p></header><div class="sp-mp-dynamic-pay-amount" id="sp-mp-dynamic-pay-amount"></div><div class="sp-mp-dynamic-pay-qr" id="sp-mp-dynamic-pay-qr"><span>Generando QR seguro…</span></div><div class="sp-mp-dynamic-pay-status" id="sp-mp-dynamic-pay-status" role="status" aria-live="polite">Esperando el QR…</div><button type="button" id="sp-mp-dynamic-pay-cancel">Cancelar cobro</button></section>`;
-    document.body.appendChild(overlay);
+    overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
     document.getElementById('sp-mp-dynamic-pay-cancel').addEventListener('click',()=>{void cancelarCobroQr();});
     overlay._spMpEscapeHandler=e=>{if(e.key==='Escape'&&overlay.isConnected){e.preventDefault();e.stopPropagation();void cancelarCobroQr();}};
     document.addEventListener('keydown',overlay._spMpEscapeHandler,true);
@@ -18921,8 +21036,10 @@ function spArcaMostrarResultadoEmision(r,items,out){
       if(desglose){
         const totalDesglose=['efectivo','transferencia','tarjeta','credito'].reduce((a,k)=>a+Math.max(0,Number(desglose[k])||0),0);
         const totalVenta=Math.max(0,Number(calc.totalVendido)||0);
+        if(totalVenta<=0.009)return;
+        const factorNeto=totalDesglose>0?(totalVenta/totalDesglose):1;
         const equivalencias=[['efectivo','Efectivo'],['transferencia','Transferencia'],['tarjeta','Tarjeta'],['credito','Crédito']];
-        equivalencias.forEach(([campo,clave])=>{const importe=Math.max(0,Number(desglose[campo])||0);if(importe<=0.009)return;const g=mapa.get(clave);const proporcion=totalDesglose>0?importe/totalDesglose:0;g.tickets++;g.recaudado+=importe;g.costo+=(Number(calc.costoMercaderia)||0)*proporcion;g.ganancia+=(Number(calc.gananciaBruta)||0)*proporcion;});
+        equivalencias.forEach(([campo,clave])=>{const importeBruto=Math.max(0,Number(desglose[campo])||0);if(importeBruto<=0.009)return;const importe=importeBruto*factorNeto;const g=mapa.get(clave);const proporcion=totalDesglose>0?importeBruto/totalDesglose:0;g.tickets++;g.recaudado+=importe;g.costo+=(Number(calc.costoMercaderia)||0)*proporcion;g.ganancia+=(Number(calc.gananciaBruta)||0)*proporcion;});
       }else{
         const key=metodo(v),g=mapa.get(key)||mapa.get('Efectivo');g.tickets++;g.recaudado+=Number(calc.totalVendido)||0;g.costo+=Number(calc.costoMercaderia)||0;g.ganancia+=Number(calc.gananciaBruta)||0;
       }
@@ -19161,7 +21278,7 @@ window.spEjecutarMovimientoCajaDesdeVenta = function(tipo) {
       const clave = await new Promise(resolve => {
         const bg = document.createElement('div');
         bg.id = 'sp-modal-admin-logo';
-        bg.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px;';
+        bg.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(2,6,23,.58);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px;';
         bg.innerHTML = `<div style="width:min(380px,95vw);background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:14px;padding:20px;box-shadow:0 20px 50px #0008;font-family:Arial,sans-serif;">
           <h3 style="margin:0 0 6px;font-size:18px;">🔐 Acceso rápido Administrador</h3>
           <p style="margin:0 0 14px;font-size:12px;color:#94a3b8;">El turno de <b>${String(spCajeroActual)}</b> quedará intacto en segundo plano.</p>
@@ -19420,3 +21537,10510 @@ document.addEventListener('click', async function(ev) {
   }
 }, true);
     
+
+// ============================================================================
+// SISTEMA DE ALERTAS Y AUDITORÍA DE CAJEROS PARA EL ADMINISTRADOR
+// ============================================================================
+(function () {
+  const KEY_ALERTAS_ADMIN = 'sp_admin_alertas_auditoria_v1';
+  const CLAVES_ALERTA = [
+    'alertaCambioPrecio',
+    'alertaEliminarProducto',
+    'alertaEliminarProductoVenta',
+    'alertaModificarStock',
+    'alertaDescuentoProducto',
+    'alertaDescuentoGlobal',
+    'alertaEntradaEfectivo',
+    'alertaSalidaEfectivo',
+    'alertaAbonoCliente'
+  ];
+
+  function spLeerAlertasAdmin() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(KEY_ALERTAS_ADMIN) || '[]').filter(a => !/^alerta[A-Z]/.test(String(a && a.titulo || '')));
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function spGuardarAlertasAdmin(lista, soloLocal = false) {
+    try {
+      const KEY_RES = 'sp_admin_alertas_resueltas_v1';
+      const setRes = new Set(JSON.parse(localStorage.getItem(KEY_RES) || '[]').map(String));
+      (Array.isArray(lista) ? lista : []).forEach(a => {
+        if (a && a.estado && a.estado !== 'PENDIENTE') {
+          if (a.id) setRes.add(String(a.id));
+          setRes.add([a.fecha || '', a.hora || '', a.cajero || '', a.titulo || '', a.detalle || ''].join('|'));
+        }
+      });
+      localStorage.setItem(KEY_RES, JSON.stringify(Array.from(setRes).slice(-1000)));
+      if (!soloLocal && typeof spSyncGuardarRemoto === 'function' && typeof spSyncPayloadLocal === 'function') {
+        const p = spSyncPayloadLocal();
+        p['sp_admin_alertas_auditoria_v1'] = lista;
+        p[KEY_RES] = Array.from(setRes).slice(-1000);
+        spSyncGuardarRemoto(p).catch(() => {});
+      }
+    } catch (_) {}
+    try {
+      localStorage.setItem(KEY_ALERTAS_ADMIN, JSON.stringify((lista || []).slice(0, 300)));
+    } catch (_) {}
+    spActualizarBotonAlertasAdmin();
+  }
+
+  function spCajeroTieneAlertaActiva(tipoClave, cajeroOverride = '') {
+    try {
+      const cajero = String(cajeroOverride || (typeof spCajeroActual !== 'undefined' ? spCajeroActual : '') || window.spCajeroActual || '').trim();
+      if (!cajero) return false;
+      const usuarios = typeof spGet === 'function' ? (spGet(SP_KEYS.USUARIOS) || []) : [];
+      const u = usuarios.find(x => String(x && x.usuario || '').toLowerCase() === cajero.toLowerCase());
+      if (u && (u.rol === 'admin' || u.esAdmin || String(u.usuario || '').toLowerCase().startsWith('administrador'))) return false;
+      if (!u) return true;
+      const p = u.permisos || {};
+      return p[tipoClave] === undefined ? true : !!p[tipoClave];
+    } catch (_) {
+      return true;
+    }
+  }
+
+  const KEY_COLA_ALERTAS_ADMIN = 'sp_admin_alertas_outbox_v1';
+  let _spEnviandoColaAlertasAdmin = false;
+  function spLeerColaAlertasAdmin() {
+    try { const q = JSON.parse(localStorage.getItem(KEY_COLA_ALERTAS_ADMIN) || '[]'); return Array.isArray(q) ? q : []; }
+    catch (_) { return []; }
+  }
+  function spGuardarColaAlertasAdmin(q) {
+    try { localStorage.setItem(KEY_COLA_ALERTAS_ADMIN, JSON.stringify((Array.isArray(q) ? q : []).slice(-500))); } catch (_) {}
+  }
+  async function spEnviarColaAlertasAdmin() {
+    if (_spEnviandoColaAlertasAdmin) return;
+    const cola = spLeerColaAlertasAdmin();
+    if (!cola.length) return;
+    const secundaria = localStorage.getItem('sp_cajero_conectado_admin') === '1';
+    const esAdminLocal = typeof spEsAdministrador === 'function' && spEsAdministrador();
+    if (!secundaria && !esAdminLocal) return; // Caja sin vínculo: conserva la cola hasta conectarse.
+    let base = secundaria
+      ? String(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '').trim()
+      : 'http://127.0.0.1:3000';
+    base = base.replace(/\/+$/, '');
+    if (base && !/^https?:\/\//i.test(base)) base = 'http://' + base + (base.includes(':') ? '' : ':3000');
+    if (!base) return;
+    _spEnviandoColaAlertasAdmin = true;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const r = await fetch(base + '/api/sync/alertas', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', signal: ctrl.signal,
+          body: JSON.stringify({ alertas: cola })
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        if (!d || d.ok !== true) throw new Error((d && d.error) || 'El servidor no confirmó las alertas.');
+        const idsConfirmados = new Set(cola.map(a => String(a && a.id || '')));
+        spGuardarColaAlertasAdmin(spLeerColaAlertasAdmin().filter(a => !idsConfirmados.has(String(a && a.id || ''))));
+      } finally { clearTimeout(timer); }
+    } catch (err) {
+      console.warn('[Sistemas Pala] Alertas pendientes de entregar al Administrador:', err && err.message || err);
+    } finally { _spEnviandoColaAlertasAdmin = false; }
+  }
+
+  window.spRegistrarAlertaAdmin = function (tipoClave, titulo, detalle, extra = {}, cajeroOverride = '') {
+    if (!spCajeroTieneAlertaActiva(tipoClave, cajeroOverride)) return false;
+    const ahora = new Date();
+    const lista = spLeerAlertasAdmin();
+    const cajeroFinal = String(cajeroOverride || window.spCajeroActual || 'Cajero').trim();
+    const nuevaAlerta = {
+      id: 'ALT-' + ahora.getTime() + '-' + Math.random().toString(36).slice(2, 8),
+      timestamp: ahora.getTime(),
+      fecha: ahora.toLocaleDateString('es-AR'),
+      hora: ahora.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      cajero: cajeroFinal,
+      tipo: String(tipoClave || ''),
+      titulo: String(titulo || 'Alerta'),
+      detalle: String(detalle || ''),
+      estado: 'PENDIENTE',
+      ...(extra && typeof extra === 'object' ? extra : {})
+    };
+    lista.unshift(nuevaAlerta);
+    // Guardado local sin disparar una sincronización completa que podría pisar el evento.
+    spGuardarAlertasAdmin(lista, true);
+
+    // Cola persistente: si el Wi-Fi cae, se reintenta automáticamente al reconectar.
+    const cola = spLeerColaAlertasAdmin();
+    if (!cola.some(a => String(a && a.id || '') === nuevaAlerta.id)) cola.push(nuevaAlerta);
+    spGuardarColaAlertasAdmin(cola);
+    spEnviarColaAlertasAdmin();
+    return nuevaAlerta;
+  };
+
+  setInterval(spEnviarColaAlertasAdmin, 900);
+
+  window.spActualizarBotonAlertasAdmin = function () {
+    const btn = document.getElementById('sp-btn-alertas-admin-caja');
+    const badge = document.getElementById('sp-badge-alertas-admin');
+    if (!btn || !badge) return;
+    const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+    if (!esAdmin) {
+      btn.style.display = 'none';
+      return;
+    }
+    btn.style.display = 'inline-flex';
+    const pendientes = spLeerAlertasAdmin().filter(a => a.estado === 'PENDIENTE').length;
+    if (pendientes > 0) {
+      btn.classList.add('sp-tiene-alertas');
+      btn.innerHTML = `⚠️ Alertas <span id="sp-badge-alertas-admin" style="display:inline-block;background:#ffffff;color:#dc2626;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;">${pendientes}</span>`;
+    } else {
+      btn.classList.remove('sp-tiene-alertas');
+      btn.innerHTML = `🔔 Alertas <span id="sp-badge-alertas-admin" style="display:none;">0</span>`;
+    }
+  };
+
+  // Vigilante en tiempo real de alertas emergentes para el Administrador
+  (function iniciarVigilanteAlertasEmergentes() {
+    const vistos = new Set();
+    let inicializado = false;
+    setInterval(() => {
+      try {
+        if (typeof spEsAdministrador !== 'function' || !spEsAdministrador()) return;
+        if (typeof spLeerAlertasAdmin !== 'function') return;
+        const pendientes = spLeerAlertasAdmin().filter(a => a && a.estado === 'PENDIENTE');
+        if (!inicializado) {
+          pendientes.forEach(a => vistos.add(String(a.id)));
+          inicializado = true;
+          return;
+        }
+        pendientes.forEach(a => {
+          const id = String(a.id || '');
+          if (!id || vistos.has(id)) return;
+          vistos.add(id);
+          if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+
+          if (typeof window.spReproducirSonidoAlertaAdmin === 'function') window.spReproducirSonidoAlertaAdmin();
+          const toast = document.createElement('div');
+          toast.style.cssText = 'position:fixed;top:18px;right:18px;z-index:999999;max-width:420px;background:#ffffff;color:#0f172a;border-left:5px solid #dc2626;border-radius:12px;box-shadow:0 16px 38px rgba(15,23,42,0.28);padding:14px 16px;font-family:inherit;animation:fadeIn .2s ease;';
+          const head = document.createElement('div');
+          head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;';
+          const label = document.createElement('strong');
+          label.style.cssText = 'color:#dc2626;font-size:13px;';
+          label.textContent = '⚠️ ALERTA DE CAJA (' + String(a.cajero || 'Cajero') + ')';
+          const close = document.createElement('button');
+          close.type = 'button'; close.textContent = '×';
+          close.style.cssText = 'border:none;background:transparent;color:#64748b;font-size:18px;cursor:pointer;line-height:1;';
+          close.onclick = () => toast.remove();
+          head.append(label, close);
+          const title = document.createElement('div');
+          title.style.cssText = 'font-weight:800;font-size:13.5px;margin-bottom:4px;';
+          title.textContent = String(a.titulo || 'Alerta');
+          const detail = document.createElement('div');
+          detail.style.cssText = 'font-size:12px;color:#475569;line-height:1.4;white-space:pre-wrap;';
+          detail.textContent = String(a.detalle || '');
+          toast.append(head, title, detail);
+          document.body.appendChild(toast);
+          setTimeout(() => { if (toast.parentNode) toast.remove(); }, 12000);
+        });
+      } catch (_) {}
+    }, 250);
+  })();
+
+  // Asegurar que los usuarios existentes tengan los 5 switches en ON por defecto si aún no fueron configurados
+  function spInicializarPermisosAlertaUsuarios() {
+    try {
+      if (typeof spGet !== 'function' || typeof spSet !== 'function') return;
+      const usuarios = spGet(SP_KEYS.USUARIOS) || [];
+      let huboCambios = false;
+      usuarios.forEach(u => {
+        if (!u) return;
+        if (!u.permisos) u.permisos = {};
+        CLAVES_ALERTA.forEach(k => {
+          if (u.permisos[k] === undefined) {
+            u.permisos[k] = true;
+            huboCambios = true;
+          }
+        });
+      });
+      if (huboCambios) spSet(SP_KEYS.USUARIOS, usuarios); if (typeof window.spPublicarAdminConfigLocal === 'function') window.spPublicarAdminConfigLocal(); if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') { setTimeout(() => { spSyncGuardarRemoto(spSyncPayloadLocal(), true).catch(() => {}); }, 80); }
+    } catch (_) {}
+  }
+
+  // Interceptar cambios en SP_KEYS.PRODUCTOS (precio, stock, eliminación)
+  const _spSetOrig = window.spSet;
+  if (typeof _spSetOrig === 'function') {
+    window.spSet = function (key, val) {
+      try {
+        if (key === SP_KEYS.PRODUCTOS && Array.isArray(val) && !(typeof spEsAdministrador === 'function' && spEsAdministrador())) {
+          const previos = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+          if (Array.isArray(previos) && previos.length > 0) {
+            const mapaPrev = new Map(previos.map(p => [String(p.codigo), p]));
+            const mapaNuevo = new Map(val.map(p => [String(p.codigo), p]));
+
+            // 1. Detectar productos eliminados
+            mapaPrev.forEach((pOld, cod) => {
+              if (!mapaNuevo.has(cod)) {
+                spRegistrarAlertaAdmin(
+                  'alertaEliminarProducto',
+                  `Producto eliminado: ${pOld.descripcion || pOld.nombre || cod}`,
+                  `Código: ${cod} · Depto: ${String(pOld.depto || pOld.departamento || 'General').trim() || 'General'} · Costo: $${Number(pOld.costo ?? pOld.precioCosto ?? 0).toFixed(2)} · Precio: $${Number(pOld.precio || pOld.precioVenta || 0).toFixed(2)} · Stock que tenía: ${Number(pOld.stock ?? pOld.existencia ?? 0)}`,
+                  { productoOriginal: JSON.parse(JSON.stringify(pOld)) }
+                );
+              }
+            });
+
+            // 2. Detectar cambios de precio o stock en productos existentes
+            mapaNuevo.forEach((pNew, cod) => {
+              const pOld = mapaPrev.get(cod);
+              if (!pOld) return;
+              const nombre = pNew.descripcion || pNew.nombre || cod;
+              const precioOld = Number(pOld.precio ?? pOld.precioVenta ?? 0);
+              const precioNew = Number(pNew.precio ?? pNew.precioVenta ?? 0);
+              if (Math.abs(precioOld - precioNew) > 0.009) {
+                spRegistrarAlertaAdmin(
+                  'alertaCambioPrecio',
+                  `Cambio de precio: ${nombre}`,
+                  `Código: ${cod} · Antes: $${precioOld.toFixed(2)} → Ahora: $${precioNew.toFixed(2)}`
+                );
+              }
+              const stockOld = Number(pOld.stock ?? pOld.existencia ?? 0);
+              const stockNew = Number(pNew.stock ?? pNew.existencia ?? 0);
+              // Ignorar descuentos normales de stock por venta en curso (cuando hay venta guardándose)
+              if (!window._spDescontandoStockPorVenta && Math.abs(stockOld - stockNew) > 0.0001) {
+                spRegistrarAlertaAdmin(
+                  'alertaModificarStock',
+                  `Modificación de stock: ${nombre}`,
+                  `Código: ${cod} · Stock anterior: ${stockOld} → Stock nuevo: ${stockNew} (${stockNew - stockOld > 0 ? '+' : ''}${stockNew - stockOld})`
+                );
+              }
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Auditoría de productos:', e);
+      }
+      return _spSetOrig.apply(this, arguments);
+    };
+  }
+
+  // Interceptar cierre de venta para detectar descuento global o descuento a producto en el ticket
+  const _spConfirmarCobroOrig = window.spConfirmarCobro;
+  if (typeof _spConfirmarCobroOrig === 'function') {
+    window.spConfirmarCobro = async function () {
+      window._spDescontandoStockPorVenta = true;
+      try {
+        const itemsAntes = Array.isArray(window.spCarrito) ? JSON.parse(JSON.stringify(window.spCarrito)) : [];
+        const res = await _spConfirmarCobroOrig.apply(this, arguments);
+        // Si el carrito se vació, la venta se concretó
+        if (Array.isArray(window.spCarrito) && window.spCarrito.length === 0 && itemsAntes.length > 0) {
+          itemsAntes.forEach(it => {
+            if (!it) return;
+            if (it.esDescuentoGlobal || Number(it.importe ?? it.subtotal ?? 0) < 0) {
+              const montoDesc = Math.abs(Number(it.importe ?? it.subtotal ?? 0));
+              spRegistrarAlertaAdmin(
+                'alertaDescuentoGlobal',
+                `Descuento global aplicado en venta`,
+                `Descuento otorgado: $${montoDesc.toFixed(2)}${it.modoDescuento === 'porcentaje' ? ' (' + it.valorDescuento + '%)' : ''}`
+              );
+            } else {
+              const pLista = Number(it.precioLista || it.precioRegular || it.precioNormal || 0);
+              const pAplicado = Number(it.precioAplicado ?? it.precio ?? 0);
+              if (pLista > 0 && pAplicado < pLista - 0.009 && !it.tienePromo) {
+                const ahorro = (pLista - pAplicado) * Number(it.cantidad || 1);
+                spRegistrarAlertaAdmin(
+                  'alertaDescuentoProducto',
+                  `Descuento en producto: ${it.desc || it.codigo}`,
+                  `Cant: ${it.cantidad || 1} · Precio normal: $${pLista.toFixed(2)} → Cobrado: $${pAplicado.toFixed(2)} (Descuento total: $${ahorro.toFixed(2)})`
+                );
+              }
+            }
+          });
+        }
+        return res;
+      } finally {
+        window._spDescontandoStockPorVenta = false;
+      }
+    };
+  }
+
+  // Estado de filtros del modal de Alertas del Administrador
+  // Incluir alertas al admin en SP_SYNC_KEYS si existe el arreglo global
+  try {
+    // KEY_ALERTAS_ADMIN sincronizada via spSincronizarAlertasAdminDesdePayload
+  } catch (_) {}
+
+  // Sonido de alarma para Alertas al Administrador
+  window.spReproducirSonidoAlertaAdmin = function () { if (localStorage.getItem('sp_admin_alertas_sonido_off') === '1') return; try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
+      const tocarTono = (freq, inicio, duracion) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + inicio);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + inicio);
+        gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + inicio + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + inicio + duracion);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + inicio);
+        osc.stop(ctx.currentTime + inicio + duracion + 0.02);
+      };
+      tocarTono(880, 0.00, 0.16);
+      tocarTono(1174, 0.19, 0.22);
+      tocarTono(880, 0.44, 0.16);
+      tocarTono(1174, 0.63, 0.28);
+    } catch (_) {}
+  };
+
+  // Reemplazar spGuardarAlertasAdmin para que sincronice por Wi-Fi al instante con el Servidor Central
+  const _spGuardarAlertasAdminPrev = spGuardarAlertasAdmin;
+  spGuardarAlertasAdmin = function (lista, soloLocal = false) {
+    _spGuardarAlertasAdminPrev(lista, soloLocal);
+    if (soloLocal) return;
+    try {
+      const payload = {};
+      payload[KEY_ALERTAS_ADMIN] = (lista || []).slice(0, 300);
+      if (typeof spSyncProgramarSubida === 'function') spSyncProgramarSubida();
+      if (typeof spSyncSubirAhora === 'function') spSyncSubirAhora();
+      const urlBase = (typeof spSyncObtenerUrlServidor === 'function' ? spSyncObtenerUrlServidor() : '') || localStorage.getItem('sp_sync_server_url') || '';
+      if (urlBase) {
+        fetch(urlBase.replace(/\/+$/, '') + '/api/sync/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: payload })
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  };
+
+  // Envolver spSincronizarAlertasAdminDesdePayload para disparar sonido + toast en el Administrador
+  if (typeof spSincronizarAlertasAdminDesdePayload === 'function' && !window._spAudioSyncWrapped) {
+    window._spAudioSyncWrapped = true;
+    const _spSyncAlertasOrig = spSincronizarAlertasAdminDesdePayload;
+    spSincronizarAlertasAdminDesdePayload = function (payload) {
+      const antesCount = spLeerAlertasAdmin().filter(a => a.estado === 'PENDIENTE').length;
+      _spSyncAlertasOrig(payload);
+      const despues = spLeerAlertasAdmin().filter(a => a.estado === 'PENDIENTE');
+      if (despues.length > antesCount) {
+        const esAdmin = (typeof spEsAdministrador === 'function' && spEsAdministrador()) || String(window.spCajeroActual || '').trim().toLowerCase().startsWith('admin');
+        if (esAdmin && typeof window.spReproducirSonidoAlertaAdmin === 'function') {
+          window.spReproducirSonidoAlertaAdmin();
+        }
+      }
+    };
+  }
+
+  // Asegurar que al cobrar una venta lea correctamente spCarrito (aunque sea variable de modulo)
+  const _spConfirmarCobroOrig2 = window.spConfirmarCobro;
+  if (typeof _spConfirmarCobroOrig2 === 'function' && !window._spCobroAlertaFix) {
+    window._spCobroAlertaFix = true;
+    window.spConfirmarCobro = async function () {
+      const carritoSnap = (typeof spCarrito !== 'undefined' && Array.isArray(spCarrito))
+        ? JSON.parse(JSON.stringify(spCarrito))
+        : (Array.isArray(window.spCarrito) ? JSON.parse(JSON.stringify(window.spCarrito)) : []);
+      const res = await _spConfirmarCobroOrig2.apply(this, arguments);
+      const carritoPost = (typeof spCarrito !== 'undefined' && Array.isArray(spCarrito))
+        ? spCarrito
+        : (Array.isArray(window.spCarrito) ? window.spCarrito : []);
+      if (carritoPost.length === 0 && carritoSnap.length > 0) {
+        carritoSnap.forEach(it => {
+          if (!it) return;
+          if (it.esDescuentoGlobal || Number(it.importe ?? it.subtotal ?? 0) < 0) {
+            const montoDesc = Math.abs(Number(it.importe ?? it.subtotal ?? 0));
+            spRegistrarAlertaAdmin(
+              'alertaDescuentoGlobal',
+              'Descuento global aplicado en venta',
+              'Descuento otorgado: $' + montoDesc.toFixed(2) + (it.modoDescuento === 'porcentaje' ? ' (' + it.valorDescuento + '%)' : '')
+            );
+          } else {
+            const pLista = Number(it.precioLista || it.precioRegular || it.precioNormal || 0);
+            const pAplicado = Number(it.precioAplicado ?? it.precio ?? 0);
+            if (pLista > 0 && pAplicado < pLista - 0.009 && !it.tienePromo) {
+              const ahorro = (pLista - pAplicado) * Number(it.cantidad || 1);
+              spRegistrarAlertaAdmin(
+                'alertaDescuentoProducto',
+                'Descuento en producto: ' + (it.desc || it.codigo),
+                'Cant: ' + (it.cantidad || 1) + ' · Precio normal: $' + pLista.toFixed(2) + ' → Cobrado: $' + pAplicado.toFixed(2) + ' (Descuento total: $' + ahorro.toFixed(2) + ')'
+              );
+            }
+          }
+        });
+      }
+      return res;
+    };
+  }
+  window._spFiltrosAlertasAdmin = window._spFiltrosAlertasAdmin || {
+    periodo: 'TODOS',
+    cajero: '__TODOS__',
+    texto: ''
+  };
+
+  function spObtenerAlertasFiltradas() {
+    const lista = spLeerAlertasAdmin();
+    const f = window._spFiltrosAlertasAdmin || { periodo: 'TODOS', cajero: '__TODOS__', texto: '' };
+    const ahora = new Date();
+    const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate()).getTime();
+    const inicioSemana = inicioHoy - (6 * 24 * 60 * 60 * 1000);
+    const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1).getTime();
+    const q = String(f.texto || '').trim().toLowerCase();
+
+    return lista.filter(a => {
+      const ts = Number(a.timestamp || 0);
+      if (f.periodo === 'HOY' && ts < inicioHoy) return false;
+      if (f.periodo === 'SEMANA' && ts < inicioSemana) return false;
+      if (f.periodo === 'MES' && ts < inicioMes) return false;
+      if (f.cajero && f.cajero !== '__TODOS__' && String(a.cajero || '').toLowerCase() !== String(f.cajero).toLowerCase()) return false;
+      if (q) {
+        const blob = `${a.titulo || ''} ${a.detalle || ''} ${a.cajero || ''} ${a.notaAdmin || ''} ${a.fecha || ''}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  window.spCambiarFiltroAlertasAdmin = function (campo, valor) {
+    window._spFiltrosAlertasAdmin = window._spFiltrosAlertasAdmin || { periodo: 'TODOS', cajero: '__TODOS__', texto: '' };
+    window._spFiltrosAlertasAdmin[campo] = valor;
+    spRenderContenidoAlertasAdmin();
+  };
+
+  window.spResolverGrupoAlertasAdmin = function (idsCsv, accion) {
+    const ids = String(idsCsv || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (!ids.length) return;
+    if (accion === 'OK') {
+      const lista = spLeerAlertasAdmin();
+      const ahora = new Date().toLocaleString('es-AR');
+      lista.forEach(a => {
+        if (ids.includes(String(a.id))) {
+          a.estado = 'REVISADA';
+          a.resolucion = 'OK';
+          a.fechaRevision = ahora;
+        }
+      });
+      if (typeof spGuardarAlertasAdmin === 'function') spGuardarAlertasAdmin(lista);
+      else localStorage.setItem('sp_alertas_control_cajeros_v1', JSON.stringify(lista));
+      if (typeof spActualizarBadgeAlertasAdmin === 'function') spActualizarBadgeAlertasAdmin();
+      spRenderContenidoAlertasAdmin();
+    } else if (accion === 'MEDIDA') {
+      spResolverAlertaAdmin(ids[0], 'MEDIDA');
+    }
+  };
+
+  window.spRenderContenidoAlertasAdmin = function () {
+    const cuerpo = document.getElementById('sp-cuerpo-alertas-admin');
+    if (!cuerpo) return;
+    const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const lista = spObtenerAlertasFiltradas();
+    const pendientes = lista.filter(a => a.estado === 'PENDIENTE');
+    const historial = lista.filter(a => a.estado !== 'PENDIENTE');
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    const normalizarTituloGrupo = (raw) => {
+      const t = String(raw || 'Alerta').trim();
+      const idxDosPuntos = t.indexOf(':');
+      if (idxDosPuntos > 2 && idxDosPuntos < 50) {
+        return t.slice(0, idxDosPuntos).trim();
+      }
+      return t
+        .replace(/\s*\(#?\d+\)\s*$/g, '')
+        .replace(/\s+en\s+(ticket|carrito|venta)\s*#?\d*$/i, '')
+        .trim();
+    };
+
+    const agruparLista = (arr, esPend) => {
+      const mapa = new Map();
+      arr.forEach(a => {
+        const tituloOriginal = String(a.titulo || 'Alerta').trim();
+        const tituloGrupo = normalizarTituloGrupo(tituloOriginal);
+        const cajeroNorm = String(a.cajero || 'Cajero').trim();
+        const resNorm = esPend ? 'PENDIENTE' : `${a.resolucion || 'OK'}|${a.notaAdmin || ''}`;
+        const key = `${tituloGrupo.toLowerCase()}||${cajeroNorm.toLowerCase()}||${resNorm}`;
+        if (!mapa.has(key)) {
+          mapa.set(key, { titulo: tituloGrupo, cajero: cajeroNorm, items: [] });
+        }
+        mapa.get(key).items.push(a);
+      });
+      return Array.from(mapa.values()).map(g => {
+        if (g.items.length === 1) {
+          g.titulo = String(g.items[0].titulo || g.titulo).trim();
+        }
+        return g;
+      });
+    };
+
+    const renderGrupo = (g, esPend) => {
+      const total = g.items.length;
+      const primero = g.items[0];
+      const ultimo = g.items[total - 1];
+      const bgCard = oscuro ? (esPend ? '#291d24' : '#1e293b') : (esPend ? '#fff7ed' : '#f8fafc');
+      const borderCard = esPend ? '#f97316' : (oscuro ? '#334155' : '#cbd5e1');
+      const badgeColor = esPend ? '#ea580c' : '#475569';
+      const idsCsv = g.items.map(x => esc(x.id)).join(',');
+      const fechaTexto = total > 1
+        ? `${esc(ultimo.fecha)} ${esc(ultimo.hora)} → ${esc(primero.fecha)} ${esc(primero.hora)}`
+        : `${esc(primero.fecha)} ${esc(primero.hora)}`;
+
+      const detalleItemsHtml = total > 1
+        ? `
+          <details data-alerta-key="${esc(g.titulo + '|' + g.cajero + '|' + (esPend ? '1' : '0'))}" ontoggle="window._spAlertasDetailsAbiertos = window._spAlertasDetailsAbiertos || {}; window._spAlertasDetailsAbiertos[this.dataset.alertaKey] = this.open;" ${window._spAlertasDetailsAbiertos && window._spAlertasDetailsAbiertos[g.titulo + '|' + g.cajero + '|' + (esPend ? '1' : '0')] ? 'open' : ''} style="margin:6px 0 8px;">
+            <summary style="cursor:pointer;font-size:12px;font-weight:700;color:${oscuro ? '#93c5fd' : '#1d4ed8'};user-select:none;">
+              Ver los ${total} movimientos detallados
+            </summary>
+            <div style="margin-top:6px;padding-left:10px;border-left:2px solid ${borderCard};display:flex;flex-direction:column;gap:5px;max-height:190px;overflow-y:auto;">
+              ${g.items.map(it => `
+                <div style="font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;background:${oscuro ? 'rgba(15,23,42,.55)' : 'rgba(255,255,255,.75)'};">
+                  <span><b>${esc(it.fecha)} ${esc(it.hora)}</b> · ${it.titulo && it.titulo !== g.titulo ? `<b>${esc(it.titulo)}</b> — ` : ''}${esc(it.detalle)}</span>
+                  ${esPend ? `<button type="button" onclick="spResolverAlertaAdmin('${esc(it.id)}','OK')" style="padding:2px 7px;border-radius:5px;border:0;background:#16a34a;color:#fff;font-weight:700;font-size:11px;cursor:pointer;white-space:nowrap;">✓ OK</button>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        `
+        : `<div style="font-size:13px;opacity:.92;margin-bottom:${esPend ? '10px' : '4px'};">${esc(primero.detalle)}</div>`;
+
+      return `
+        <div style="border:1px solid ${borderCard};background:${bgCard};border-radius:10px;padding:12px 14px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:14px;">${esPend ? '⚠️' : '✅'} ${esc(g.titulo)}</strong>
+              ${total > 1 ? `<span style="background:${badgeColor};color:#fff;font-weight:800;font-size:12px;padding:2px 8px;border-radius:999px;">×${total}</span>` : ''}
+            </div>
+            <span style="font-size:12px;opacity:.8;">Cajero: <b>${esc(g.cajero)}</b> · ${fechaTexto}</span>
+          </div>
+          ${detalleItemsHtml}
+          ${esPend ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" onclick="spResolverGrupoAlertasAdmin('${idsCsv}','OK')" style="padding:6px 12px;border-radius:7px;border:0;background:#16a34a;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">✓ OK, todo bien${total > 1 ? ` (×${total})` : ''}</button>
+              <button type="button" onclick="spResolverGrupoAlertasAdmin('${idsCsv}','MEDIDA')" style="padding:6px 12px;border-radius:7px;border:0;background:#dc2626;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">⚠️ Tomar medida</button>
+            </div>
+          ` : `
+            <div style="font-size:12px;color:${primero.resolucion === 'MEDIDA' ? '#ef4444' : '#16a34a'};font-weight:700;">
+              ${primero.resolucion === 'MEDIDA' ? '⚠️ Medida tomada: ' + esc(primero.notaAdmin || 'Registrada por el Administrador') : `✓ Verificado: OK todo bien${total > 1 ? ` (×${total})` : ''}`}
+            </div>
+          `}
+        </div>
+      `;
+    };
+
+    const gruposPend = agruparLista(pendientes, true);
+    const gruposHist = agruparLista(historial, false);
+
+    cuerpo.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong style="font-size:13px;text-transform:uppercase;letter-spacing:.4px;">Pendientes de verificar (${pendientes.length})</strong>
+        ${pendientes.length > 1 ? `<button type="button" onclick="spResolverTodasAlertasAdmin()" style="padding:5px 10px;border-radius:7px;border:1px solid #16a34a;background:transparent;color:#16a34a;font-weight:700;font-size:12px;cursor:pointer;">✓ Marcar todas OK</button>` : ''}
+      </div>
+      ${gruposPend.length ? gruposPend.map(g => renderGrupo(g, true)).join('') : '<div style="padding:14px;text-align:center;opacity:.7;border:1px dashed #94a3b8;border-radius:10px;margin-bottom:14px;">No hay alertas pendientes para este filtro.</div>'}
+      ${gruposHist.length ? `<strong style="display:block;font-size:13px;text-transform:uppercase;letter-spacing:.4px;margin:14px 0 10px;">Historial verificado (${historial.length})</strong>${gruposHist.map(g => renderGrupo(g, false)).join('')}` : ''}
+    `;
+  };
+
+  // Modal de revisión para el Administrador
+  window.spAbrirModalAlertasAdmin = function () {
+    if (!(typeof spEsAdministrador === 'function' && spEsAdministrador())) {
+      alert('Solo el Administrador puede ver y gestionar estas alertas.');
+      return;
+    }
+    let modal = document.getElementById('sp-modal-alertas-admin');
+    if (modal) modal.remove();
+
+    const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const todas = spLeerAlertasAdmin();
+    const f = window._spFiltrosAlertasAdmin || { periodo: 'TODOS', cajero: '__TODOS__', texto: '' };
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    const cajerosSet = new Map();
+    (typeof spGet === 'function' ? (spGet(SP_KEYS.USUARIOS) || []) : []).forEach(u => {
+      if (u && u.usuario && !(u.rol === 'admin' || u.esAdmin || String(u.usuario).toLowerCase().startsWith('administrador'))) {
+        cajerosSet.set(String(u.usuario).toLowerCase(), String(u.usuario));
+      }
+    });
+    todas.forEach(a => {
+      if (a && a.cajero) cajerosSet.set(String(a.cajero).toLowerCase(), String(a.cajero));
+    });
+
+    const opcionesCajero = ['<option value="__TODOS__">Todos los cajeros</option>']
+      .concat(Array.from(cajerosSet.values()).sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).map(c =>
+        `<option value="${esc(c)}" ${String(f.cajero).toLowerCase() === c.toLowerCase() ? 'selected' : ''}>${esc(c)}</option>`
+      )).join('');
+
+    const inputStyle = `padding:6px 10px;border-radius:8px;border:1px solid ${oscuro ? '#475569' : '#cbd5e1'};font-size:12px;font-weight:600;${oscuro ? 'background:#1e293b;color:#f1f5f9;' : 'background:#ffffff;color:#0f172a;'}`;
+
+    modal = document.createElement('div');
+    modal.id = 'sp-modal-alertas-admin';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.68);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    modal.innerHTML = `
+      <div style="width:min(780px,96vw);max-height:89vh;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);${oscuro ? 'background:#0f172a;color:#f1f5f9;border:1px solid #334155;' : 'background:#ffffff;color:#0f172a;'}">
+        <div style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid ${oscuro ? '#334155' : '#e2e8f0'};">
+          <div>
+            <h3 style="margin:0;font-size:17px;">🔔 Alertas de Control de Cajeros</h3>
+            <small style="opacity:.78;">Cambios de precio, eliminaciones, stock y descuentos aplicados</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" onclick="spImprimirAlertasAdmin()" style="padding:6px 11px;border-radius:8px;border:1px solid #94a3b8;background:#f8fafc;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;">🖨️ Imprimir</button>
+            <button type="button" onclick="spEnviarAlertasAdminWhatsApp()" style="padding:6px 11px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">📲 WhatsApp</button>
+            <button type="button" onclick="document.getElementById('sp-modal-alertas-admin')?.remove()" style="border:0;background:#ef4444;color:#fff;width:30px;height:30px;border-radius:8px;font-weight:800;cursor:pointer;">✕</button>
+          </div>
+        </div>
+        <div style="padding:10px 18px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid ${oscuro ? '#334155' : '#e2e8f0'};${oscuro ? 'background:#162033;' : 'background:#f8fafc;'}">
+          <button id="sp-btn-sonido-alertas-admin" type="button" onclick="const off = localStorage.getItem('sp_admin_alertas_sonido_off') !== '1'; localStorage.setItem('sp_admin_alertas_sonido_off', off ? '1' : '0'); this.textContent = off ? '🔇 Sonido: OFF' : '🔊 Sonido: ON'; this.style.background = off ? '#fee2e2' : '#dcfce7'; this.style.color = off ? '#991b1b' : '#166534'; this.style.borderColor = off ? '#fca5a5' : '#86efac';" style="padding:6px 10px;border-radius:8px;border:1px solid ${localStorage.getItem('sp_admin_alertas_sonido_off') === '1' ? '#fca5a5' : '#86efac'};background:${localStorage.getItem('sp_admin_alertas_sonido_off') === '1' ? '#fee2e2' : '#dcfce7'};color:${localStorage.getItem('sp_admin_alertas_sonido_off') === '1' ? '#991b1b' : '#166534'};font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;">${localStorage.getItem('sp_admin_alertas_sonido_off') === '1' ? '🔇 Sonido: OFF' : '🔊 Sonido: ON'}</button>
+          <select id="sp-filtro-alerta-periodo" onchange="spCambiarFiltroAlertasAdmin('periodo', this.value)" style="${inputStyle}">
+            <option value="TODOS" ${f.periodo === 'TODOS' ? 'selected' : ''}>📅 Todo el historial</option>
+            <option value="HOY" ${f.periodo === 'HOY' ? 'selected' : ''}>📆 Hoy (día)</option>
+            <option value="SEMANA" ${f.periodo === 'SEMANA' ? 'selected' : ''}>🗓️ Última semana (7 días)</option>
+            <option value="MES" ${f.periodo === 'MES' ? 'selected' : ''}>📊 Este mes</option>
+          </select>
+          <select id="sp-filtro-alerta-cajero" onchange="spCambiarFiltroAlertasAdmin('cajero', this.value)" style="${inputStyle}">
+            ${opcionesCajero}
+          </select>
+          <input id="sp-filtro-alerta-texto" type="text" value="${esc(f.texto)}" oninput="spCambiarFiltroAlertasAdmin('texto', this.value)" placeholder="🔎 Buscar producto, código o detalle..." style="${inputStyle}flex:1;min-width:190px;" />
+        </div>
+        <div id="sp-cuerpo-alertas-admin" style="padding:16px 18px;overflow-y:auto;flex:1;"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    spRenderContenidoAlertasAdmin();
+  };
+  window.spResolverAlertaAdmin = function (id, accion) {
+    const lista = spLeerAlertasAdmin();
+    const item = lista.find(a => a.id === id);
+    if (!item) return;
+
+    const detectarAccionRestablecer = (alerta) => {
+      const tit = String(alerta.titulo || '').trim();
+      const det = String(alerta.detalle || '').trim();
+
+      // 1. Producto eliminado: Nombre | Código: XXX · Precio: $4500.00 · Stock que tenía: 63
+      if (/^Producto eliminado:/i.test(tit)) {
+        const nombre = tit.replace(/^Producto eliminado:\s*/i, '').trim() || 'Producto';
+        const mCod = det.match(/C[óo]digo:\s*([^\s·]+)/i);
+        const mDep = det.match(/Depto:\s*([^·]+?)(?=\s*·|$)/i);
+        const mCos = det.match(/Costo:\s*\$([0-9]+(?:[.,][0-9]+)?)/i);
+        const mPre = det.match(/Precio:\s*\$([0-9]+(?:[.,][0-9]+)?)/i);
+        const mStk = det.match(/Stock que ten[íi]a:\s*(-?[0-9]+(?:[.,][0-9]+)?)/i);
+        const snap = (alerta && alerta.meta && alerta.meta.productoOriginal) || (alerta && alerta.productoOriginal) || null;
+        if (mCod) {
+          const deptoRec = (snap && (snap.depto || snap.departamento)) || (mDep ? mDep[1].trim() : 'General') || 'General';
+          const costoRec = snap ? Number(snap.costo ?? snap.precioCosto ?? 0) : (mCos ? parseFloat(mCos[1].replace(',', '.')) : 0);
+          return {
+            tipo: 'ELIMINADO',
+            codigo: mCod[1].trim(),
+            nombre,
+            depto: deptoRec,
+            costo: costoRec,
+            precio: mPre ? parseFloat(mPre[1].replace(',', '.')) : 0,
+            stock: mStk ? parseFloat(mStk[1].replace(',', '.')) : 0,
+            snapshot: snap,
+            botonTxt: `♻️ Restablecer producto "${nombre}" (Depto ${deptoRec} · Costo $${costoRec.toFixed(2)} · Precio $${(mPre ? parseFloat(mPre[1].replace(',', '.')) : 0).toFixed(2)} · Stock ${mStk ? mStk[1] : '0'})`,
+            notaAuto: `Producto restablecido (${nombre} · Cód. ${mCod[1].trim()} · Depto ${deptoRec} · Costo $${costoRec.toFixed(2)})`
+          };
+        }
+      }
+
+      // 2. Modificación de stock: Nombre | Código: XXX · Stock anterior: 87 → Stock nuevo: 88
+      if (/^Modificaci[óo]n de stock:/i.test(tit)) {
+        const nombre = tit.replace(/^Modificaci[óo]n de stock:\s*/i, '').trim() || 'Producto';
+        const mCod = det.match(/C[óo]digo:\s*([^\s·]+)/i);
+        const mAnt = det.match(/Stock anterior:\s*(-?[0-9]+(?:[.,][0-9]+)?)/i);
+        if (mCod && mAnt) {
+          const stkAnt = parseFloat(mAnt[1].replace(',', '.'));
+          return {
+            tipo: 'STOCK',
+            codigo: mCod[1].trim(),
+            nombre,
+            stockAnterior: stkAnt,
+            botonTxt: `♻️ Restablecer stock anterior (${stkAnt}) en "${nombre}"`,
+            notaAuto: `Stock restablecido a ${stkAnt} (${nombre} · Cód. ${mCod[1].trim()})`
+          };
+        }
+      }
+
+      // 3. Cambio de precio: Nombre | Código: XXX · Antes: $1960.00 → Ahora: $1860.00
+      if (/^Cambio de precio:/i.test(tit)) {
+        const nombre = tit.replace(/^Cambio de precio:\s*/i, '').trim() || 'Producto';
+        const mCod = det.match(/C[óo]digo:\s*([^\s·]+)/i);
+        const mAnt = det.match(/Antes:\s*\$([0-9]+(?:[.,][0-9]+)?)/i);
+        if (mCod && mAnt) {
+          const preAnt = parseFloat(mAnt[1].replace(',', '.'));
+          return {
+            tipo: 'PRECIO',
+            codigo: mCod[1].trim(),
+            nombre,
+            precioAnterior: preAnt,
+            botonTxt: `♻️ Restablecer precio anterior (${preAnt.toFixed(2)}) en "${nombre}"`,
+            notaAuto: `Precio restablecido a ${preAnt.toFixed(2)} (${nombre} · Cód. ${mCod[1].trim()})`
+          };
+        }
+      }
+
+      return null;
+    };
+
+    const ejecutarRestablecimiento = async (info) => {
+      if (!info || typeof spGet !== 'function' || typeof spSet !== 'function' || typeof SP_KEYS === 'undefined') {
+        throw new Error('No se pudo acceder al catálogo de productos.');
+      }
+      window._spUltimaAuditoriaDirectaTs = Date.now() + 5000;
+      const productos = Array.isArray(spGet(SP_KEYS.PRODUCTOS)) ? spGet(SP_KEYS.PRODUCTOS) : [];
+      const idx = productos.findIndex(p => String(p.codigo) === String(info.codigo));
+
+      if (info.tipo === 'ELIMINADO') {
+        if (idx >= 0) {
+          throw new Error(`El producto con código ${info.codigo} ya existe en el inventario.`);
+        }
+        const baseSnap = (info.snapshot && typeof info.snapshot === 'object') ? info.snapshot : {};
+        const nuevoProd = {
+          ...baseSnap,
+          codigo: String(info.codigo),
+          desc: info.nombre,
+          depto: String(info.depto || baseSnap.depto || baseSnap.departamento || 'General').trim() || 'General',
+          costo: Number(info.costo ?? baseSnap.costo ?? baseSnap.precioCosto ?? 0) || 0,
+          venta: Number(info.precio) || 0,
+          precioNocturno: 0,
+          precioNocturnoPaquete: 0,
+          stock: Number(info.stock) || 0,
+          granel: false,
+          formaVenta: 'unidad',
+          tieneUnidad: true,
+          tienePack: false,
+          unidadesPorPaquete: 0,
+          precioPaquete: 0,
+          codigoPaquete: '',
+          stockMin: 0,
+          mayoreoCantidad: 0,
+          mayoreoPrecio: 0,
+          promoPrecio: 0,
+          promoCantidad: 0,
+          promoActiva: false,
+          promoHasta: '',
+          promoTipo: '',
+          promoRegaloCompra: 0,
+          promoRegaloCantidad: 0,
+          vencimiento: '',
+          diasAvisoVencimiento: 0
+        };
+        if (typeof spSyncQuitarEliminado === 'function') {
+          try { spSyncQuitarEliminado(nuevoProd.codigo); } catch (_) {}
+        }
+        if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncAgregarProductoRPC === 'function') {
+          await spSyncAgregarProductoRPC(nuevoProd);
+        } else {
+          productos.push(nuevoProd);
+          spSet(SP_KEYS.PRODUCTOS, productos);
+          if (typeof spRenderProductos === 'function') spRenderProductos();
+        }
+        return;
+      }
+
+      if (idx < 0) {
+        throw new Error(`No se encontró el producto con código ${info.codigo} en el inventario (pudo haber sido eliminado).`);
+      }
+
+      const prodActualizado = { ...productos[idx] };
+      if (info.tipo === 'STOCK') {
+        prodActualizado.stock = Number(info.stockAnterior);
+      } else if (info.tipo === 'PRECIO') {
+        prodActualizado.venta = Number(info.precioAnterior);
+      }
+
+      if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncEditarProductoRPC === 'function') {
+        await spSyncEditarProductoRPC(prodActualizado.codigo, prodActualizado);
+      } else {
+        productos[idx] = prodActualizado;
+        spSet(SP_KEYS.PRODUCTOS, productos);
+        if (typeof spRenderProductos === 'function') spRenderProductos();
+      }
+    };
+
+    if (accion === 'MEDIDA') {
+      let box = document.getElementById('sp-modal-tomar-medida-admin');
+      if (box) box.remove();
+      const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+      const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const infoRest = detectarAccionRestablecer(item);
+
+      box = document.createElement('div');
+      box.id = 'sp-modal-tomar-medida-admin';
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.75);z-index:100005;display:flex;align-items:center;justify-content:center;padding:16px;';
+      box.innerHTML = `
+        <div style="width:min(470px,95vw);border-radius:14px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.5);border:2px solid #dc2626;${oscuro ? 'background:#0f172a;color:#f8fafc;' : 'background:#ffffff;color:#0f172a;'}">
+          <h3 style="margin:0 0 6px;font-size:17px;color:#dc2626;">⚠️ Registrar medida tomada</h3>
+          <div style="font-size:13px;opacity:.92;margin-bottom:12px;">
+            <strong>${esc(item.titulo)}</strong><br/>
+            <span>${esc(item.detalle || '')}</span><br/>
+            <small style="opacity:.78;">Cajero: ${esc(item.cajero)} · ${esc(item.fecha)} ${esc(item.hora)}</small>
+          </div>
+          ${infoRest ? `
+            <div style="margin-bottom:12px;padding:10px;border-radius:10px;border:1px solid #16a34a;${oscuro ? 'background:rgba(22,163,74,.14);' : 'background:#f0fdf4;'}">
+              <div style="font-size:11.5px;font-weight:700;color:#15803d;margin-bottom:6px;">ACCIÓN DIRECTA EN INVENTARIO:</div>
+              <button type="button" id="sp-btn-restablecer-alerta" style="width:100%;padding:9px 12px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;text-align:center;">
+                ${esc(infoRest.botonTxt)}
+              </button>
+              <div id="sp-estado-restablecer" style="font-size:11.5px;margin-top:6px;display:none;font-weight:700;"></div>
+            </div>
+          ` : ''}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" class="sp-chip-medida" data-txt="Se habló con el cajero" style="padding:4px 9px;border-radius:999px;border:1px solid #94a3b8;background:transparent;color:inherit;font-size:11px;cursor:pointer;">Se habló con el cajero</button>
+            <button type="button" class="sp-chip-medida" data-txt="Se corrigió precio / stock" style="padding:4px 9px;border-radius:999px;border:1px solid #94a3b8;background:transparent;color:inherit;font-size:11px;cursor:pointer;">Se corrigió precio / stock</button>
+            <button type="button" class="sp-chip-medida" data-txt="Descuento no autorizado - advertencia" style="padding:4px 9px;border-radius:999px;border:1px solid #94a3b8;background:transparent;color:inherit;font-size:11px;cursor:pointer;">Advertencia por descuento</button>
+          </div>
+          <textarea id="sp-input-nota-medida" rows="3" placeholder="Escribí aquí la medida tomada o detalle..." style="width:100%;box-sizing:border-box;border-radius:8px;padding:9px;border:1px solid #94a3b8;font-family:inherit;font-size:13px;${oscuro ? 'background:#1e293b;color:#f8fafc;' : 'background:#fff;color:#0f172a;'}"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+            <button type="button" id="sp-cancelar-medida" style="padding:8px 13px;border-radius:8px;border:1px solid #94a3b8;background:transparent;color:inherit;font-weight:700;cursor:pointer;">Cancelar</button>
+            <button type="button" id="sp-guardar-medida" style="padding:8px 15px;border-radius:8px;border:0;background:#dc2626;color:#fff;font-weight:800;cursor:pointer;">💾 Guardar medida</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(box);
+      const txt = box.querySelector('#sp-input-nota-medida');
+
+      const btnRest = box.querySelector('#sp-btn-restablecer-alerta');
+      const lblRest = box.querySelector('#sp-estado-restablecer');
+      if (btnRest && infoRest) {
+        btnRest.addEventListener('click', async () => {
+          btnRest.disabled = true;
+          const textoOriginal = btnRest.textContent;
+          btnRest.textContent = 'Restableciendo...';
+          try {
+            await ejecutarRestablecimiento(infoRest);
+            btnRest.style.background = '#15803d';
+            btnRest.textContent = '✓ Restablecido correctamente';
+            if (lblRest) {
+              lblRest.style.display = 'block';
+              lblRest.style.color = '#16a34a';
+              lblRest.textContent = '✓ ' + infoRest.notaAuto;
+            }
+            txt.value = txt.value.trim() ? `${txt.value.trim()} · ${infoRest.notaAuto}` : infoRest.notaAuto;
+          } catch (err) {
+            btnRest.disabled = false;
+            btnRest.textContent = textoOriginal;
+            if (lblRest) {
+              lblRest.style.display = 'block';
+              lblRest.style.color = '#dc2626';
+              lblRest.textContent = '⚠️ ' + (err && err.message ? err.message : 'No se pudo restablecer.');
+            }
+          }
+        });
+      }
+
+      box.querySelectorAll('.sp-chip-medida').forEach(b => b.addEventListener('click', () => { txt.value = b.dataset.txt; txt.focus(); }));
+      box.querySelector('#sp-cancelar-medida').addEventListener('click', () => box.remove());
+      box.querySelector('#sp-guardar-medida').addEventListener('click', () => {
+        const l2 = spLeerAlertasAdmin();
+        const it2 = l2.find(a => a.id === id);
+        if (it2) {
+          it2.estado = 'REVISADA';
+          it2.resolucion = 'MEDIDA';
+          it2.notaAdmin = txt.value.trim() || 'Medida registrada por el Administrador';
+          spGuardarAlertasAdmin(l2);
+        }
+        box.remove();
+        spAbrirModalAlertasAdmin();
+      });
+      setTimeout(() => txt.focus(), 50);
+      return;
+    } else {
+      item.estado = 'REVISADA';
+      item.resolucion = 'OK';
+      item.notaAdmin = 'OK, todo bien';
+    }
+    spGuardarAlertasAdmin(lista);
+    try {
+      const baseRemota = String(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '').trim().replace(/\/+$/, '');
+      if (baseRemota) {
+        fetch(baseRemota + '/api/sync/alertas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ alertas: [nuevaAlerta] })
+        }).catch(() => {});
+      }
+    } catch (_) {}
+    spAbrirModalAlertasAdmin();
+  };
+
+  window.spResolverTodasAlertasAdmin = function () {
+    const lista = spLeerAlertasAdmin();
+    lista.forEach(a => {
+      if (a.estado === 'PENDIENTE') {
+        a.estado = 'REVISADA';
+        a.resolucion = 'OK';
+        a.notaAdmin = 'OK, todo bien';
+      }
+    });
+    spGuardarAlertasAdmin(lista);
+    try {
+      const baseRemota = String(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '').trim().replace(/\/+$/, '');
+      if (baseRemota) {
+        fetch(baseRemota + '/api/sync/alertas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ alertas: [nuevaAlerta] })
+        }).catch(() => {});
+      }
+    } catch (_) {}
+    spAbrirModalAlertasAdmin();
+  };
+
+  // Cartel central llamativo al entrar como Administrador si hay alertas pendientes
+  window.spMostrarCartelAtencionAdmin = function (cantidad) {
+    if (document.getElementById('sp-modal-atencion-admin')) return;
+    const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const overlay = document.createElement('div');
+    overlay.id = 'sp-modal-atencion-admin';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.72);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.innerHTML = `
+      <div style="width:min(460px,94vw);border-radius:16px;padding:24px 22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);border:2px solid #ef4444;${oscuro ? 'background:#0f172a;color:#f8fafc;' : 'background:#ffffff;color:#0f172a;'}">
+        <div style="width:58px;height:58px;margin:0 auto 12px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:900;">⚠️</div>
+        <h2 style="margin:0 0 8px;font-size:20px;font-weight:800;color:#dc2626;letter-spacing:.3px;">REQUIERE ATENCIÓN</h2>
+        <p style="margin:0 0 18px;font-size:14px;line-height:1.45;opacity:.92;">
+          Se detectaron <strong>${cantidad}</strong> cambio(s) realizados por cajeros (precios, stock, productos eliminados o descuentos) pendientes de verificación.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button type="button" id="sp-btn-ir-alertas-ahora" style="padding:10px 18px;border-radius:10px;border:0;background:#dc2626;color:#ffffff;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 4px 12px rgba(220,38,38,.35);">🔍 Verificar ahora</button>
+          <button type="button" id="sp-btn-cerrar-atencion-admin" style="padding:10px 14px;border-radius:10px;border:1px solid ${oscuro ? '#475569' : '#cbd5e1'};background:transparent;color:inherit;font-weight:700;font-size:13px;cursor:pointer;">Más tarde</button>
+        </div>
+      </div>
+    `;
+    overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
+    overlay.querySelector('#sp-btn-ir-alertas-ahora').addEventListener('click', () => {
+      overlay.remove();
+      spAbrirModalAlertasAdmin();
+    });
+    overlay.querySelector('#sp-btn-cerrar-atencion-admin').addEventListener('click', () => {
+      overlay.remove();
+    });
+  };
+
+  let _ultimoAdminAvisado = '';
+  function spObtenerUsuarioActivoActual() {
+    if (window.spCajeroActual) return String(window.spCajeroActual).trim();
+    const pill = document.getElementById('sp-pill-cajero');
+    if (pill && pill.textContent) return String(pill.textContent).trim();
+    const badgePie = document.querySelector('#sp-usuario-actual, .sp-status-user');
+    if (badgePie && badgePie.textContent) return String(badgePie.textContent).trim();
+    return '';
+  }
+
+  function spVerificarAvisoIngresoAdmin() {
+    spActualizarBotonAlertasAdmin();
+    const loginVisible = (() => {
+      const ov = document.getElementById('login-overlay') || document.getElementById('modal-login');
+      return !!(ov && ov.style.display !== 'none' && getComputedStyle(ov).display !== 'none');
+    })();
+    if (loginVisible) {
+      _ultimoAdminAvisado = '';
+      return;
+    }
+    const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+    const usuario = spObtenerUsuarioActivoActual();
+    if (!esAdmin || !usuario) {
+      _ultimoAdminAvisado = '';
+      return;
+    }
+    const _pendAhoraRT = spLeerAlertasAdmin().filter(a => a.estado === 'PENDIENTE').length; if (_ultimoAdminAvisado === usuario && !(typeof window._spPrevPendRT === 'number' && _pendAhoraRT > window._spPrevPendRT)) { window._spPrevPendRT = _pendAhoraRT; return; } window._spPrevPendRT = _pendAhoraRT;
+    _ultimoAdminAvisado = usuario;
+    const pendientes = spLeerAlertasAdmin().filter(a => a.estado === 'PENDIENTE');
+    if (pendientes.length > 0) {
+      setTimeout(() => {
+        spMostrarCartelAtencionAdmin(pendientes.length);
+      }, 350);
+    }
+  }
+
+
+  window.spImprimirAlertasAdmin = function () {
+    const lista = spObtenerAlertasFiltradas();
+    if (!lista.length) {
+      alert('No hay alertas registradas para imprimir.');
+      return;
+    }
+    let negocio = String((typeof spObtenerNombreNegocioSeguro === 'function' ? spObtenerNombreNegocioSeguro() : (localStorage.getItem('sp_client_name') || '')) || '').replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ\s.,&-]/g, '').trim() || 'MI NEGOCIO';
+    const ahora = new Date();
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const pendientes = lista.filter(a => a.estado === 'PENDIENTE');
+    const revisadas = lista.filter(a => a.estado !== 'PENDIENTE');
+
+    const badgeEstado = (a) => {
+      if (a.estado === 'PENDIENTE') {
+        return '<span class="est-pend">PENDIENTE</span>';
+      }
+      if (a.resolucion === 'MEDIDA') {
+        return '<span class="est-medida">MEDIDA TOMADA</span>';
+      }
+      return '<span class="est-ok">OK VERIFICADO</span>';
+    };
+
+    const filasHtml = lista.map(a => `
+      <tr>
+        <td>${esc(a.fecha)} ${esc(a.hora)}</td>
+        <td>${badgeEstado(a)}</td>
+        <td><b>${esc(a.cajero || 'Cajero')}</b></td>
+        <td><b>${esc(a.titulo || 'Alerta')}</b></td>
+        <td>
+          ${esc(a.detalle || '')}
+          ${a.notaAdmin ? `<div class="nota-admin">Resolución Admin: ${esc(a.notaAdmin)}</div>` : ''}
+        </td>
+      </tr>
+    `).join('');
+
+    const fechaEmision = `${ahora.toLocaleDateString('es-AR')} ${ahora.toLocaleTimeString('es-AR', {hour:'2-digit',minute:'2-digit'})}`;
+    const colorCajaPend = pendientes.length > 0 ? '#c2410c' : '#286d3b';
+
+    const docHtml = `<!doctype html><html><head><meta charset="utf-8" /><title>Reporte de Alertas de Cajeros - ${esc(negocio)}</title><style>
+      @page{size:A4 portrait;margin:9mm}
+      *{box-sizing:border-box}
+      html,body{height:auto !important;min-height:0 !important;overflow:visible !important;font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;background:#fff;font-size:9.5pt}
+      .hoja{width:100%;max-width:100%;height:auto !important;overflow:visible !important;margin:0 auto}
+      .cabecera{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:10px}
+      .marca{min-width:0;flex:1}
+      .negocio{font-size:26pt;line-height:1.05;font-weight:800;letter-spacing:-0.5px;color:#14243d;margin:0 0 4px;text-transform:uppercase}
+      .subtitulo{font-size:14pt;font-weight:bold;color:#687887;margin-bottom:4px}
+      .adicional{font-size:9pt;line-height:1.35;color:#333}
+      .datos{width:235px;flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+      .dato{background:#edf0f4;border-radius:7px;padding:7px 11px;font-size:11pt}
+      .dato b{font-weight:800}
+      .saldo{background:${colorCajaPend};color:#fff;font-weight:800;border-radius:8px;padding:9px 11px;font-size:14pt;white-space:nowrap}
+      h1{font-size:19pt;margin:10px 0 12px;color:#101827}
+      table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.2pt;page-break-inside:auto}
+      thead{display:table-header-group}
+      table{border-collapse:collapse!important;page-break-inside:auto!important;break-inside:auto!important}tbody tr{page-break-inside:avoid!important;break-inside:avoid!important}thead{display:table-header-group!important}thead tr{border-top:2px solid #27364a!important}.total-mes,.pie{page-break-inside:avoid!important;break-inside:avoid!important;display:block!important}
+      thead th{background:#27364a;color:#fff;font-size:9.2pt;text-align:left;padding:4px 7px;white-space:nowrap}
+      tbody td{padding:3.5px 7px;border-bottom:1px solid #d9dde2;vertical-align:top;line-height:1.2;font-size:8.5pt;overflow-wrap:anywhere}
+      tbody tr:nth-child(even){background:#f1f3f6}
+      th:nth-child(1){width:14%}
+      th:nth-child(2){width:13%}
+      th:nth-child(3){width:11%}
+      th:nth-child(4){width:24%}
+      th:nth-child(5){width:38%}
+      .est-pend{display:inline-block;background:#ffedd5;color:#c2410c;border:1px solid #fdba74;font-weight:800;font-size:8pt;padding:2px 6px;border-radius:5px}
+      .est-ok{display:inline-block;background:#dcfce7;color:#15803d;border:1px solid #86efac;font-weight:800;font-size:8pt;padding:2px 6px;border-radius:5px}
+      .est-medida{display:inline-block;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-weight:800;font-size:8pt;padding:2px 6px;border-radius:5px}
+      .nota-admin{margin-top:3px;font-size:8.5pt;font-weight:bold;color:#b91c1c}
+      .total-mes{font-size:10pt;font-weight:bold;margin-top:8px;text-align:right;color:#27364a;page-break-inside:avoid}
+      .pie{margin-top:14px;text-align:center;font-size:9pt;color:#333;page-break-inside:avoid}
+      @media print{
+        #sp-comprobante-papel,#sp-comprobante-papel .hoja{height:auto !important;max-height:none !important;overflow:visible !important;position:static !important;padding-bottom:14mm !important}
+        body{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      }
+    </style></head><body><main class="hoja">
+      <header class="cabecera">
+        <div class="marca">
+          <div class="negocio">${esc(negocio)}</div>
+          <div class="subtitulo">Sistemas Pala POS</div>
+          <div class="adicional">Auditoría y Control de Operaciones de Cajeros</div>
+        </div>
+        <aside class="datos">
+          <div class="dato">Emitido: <b>${esc(fechaEmision)}</b></div>
+          <div class="dato">Total registros: <b>${lista.length}</b></div>
+          <div class="dato">Verificadas: <b>${revisadas.length}</b></div>
+          <div class="saldo">PENDIENTES: ${pendientes.length}</div>
+        </aside>
+      </header>
+      <h1>Reporte de Alertas de Cajeros</h1>
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha / Hora</th>
+            <th>Estado</th>
+            <th>Cajero</th>
+            <th>Tipo de Alerta</th>
+            <th>Detalle / Resolución Admin</th>
+          </tr>
+        </thead>
+        <tbody>${filasHtml}</tbody>
+      </table>
+      <div class="total-mes">Total de alertas listadas: ${lista.length} · Pendientes: ${pendientes.length} · Verificadas: ${revisadas.length}</div>
+      <footer class="pie">Sistemas Pala POS · Reporte de Control Interno de Cajeros</footer>
+    </main><script>window.onload=()=>setTimeout(()=>window.print(),200);<\/script></body></html>`;
+
+    if (typeof spCrearDocumentoImpresionModal === 'function') {
+      const ventana = spCrearDocumentoImpresionModal(`Reporte de Alertas - ${negocio}`);
+      ventana.document.write(docHtml);
+      ventana.document.close();
+      return;
+    }
+
+    const div = document.getElementById('area-impresion');
+    if (div) div.innerHTML = docHtml;
+    if (typeof spAbrirComprobanteModal === 'function') {
+      const docSinAutoPrint = docHtml.replace(/<script>window\.onload=[\s\S]*?<\/script>/i, '');
+    const filasArr = lista.map(a => `
+      <tr>
+        <td>${esc(a.fecha)} ${esc(a.hora)}</td>
+        <td>${badgeEstado(a)}</td>
+        <td><b>${esc(a.cajero || 'Cajero')}</b></td>
+        <td><b>${esc(a.titulo || 'Alerta')}</b></td>
+        <td>
+          ${esc(a.detalle || '')}
+          ${a.notaAdmin ? `<div class="nota-admin">Resolución Admin: ${esc(a.notaAdmin)}</div>` : ''}
+        </td>
+      </tr>
+    `);
+    const POR_HOJA = 13;
+    const paginas = [];
+    for (let i = 0; i < filasArr.length; i += POR_HOJA) {
+      paginas.push(filasArr.slice(i, i + POR_HOJA).join(''));
+    }
+    if (!paginas.length) paginas.push('');
+    const totalPags = paginas.length;
+
+    const cabeceraHtml = `
+      <header class="cabecera">
+        <div class="marca">
+          <div class="negocio">${esc(negocio)}</div>
+          <div class="subtitulo">Sistemas Pala POS</div>
+          <div class="adicional">Auditoría y Control de Operaciones de Cajeros</div>
+        </div>
+        <aside class="datos">
+          <div class="dato">Emitido: <b>${esc(fechaEmision)}</b></div>
+          <div class="dato">Total registros: <b>${lista.length}</b></div>
+          <div class="dato">Verificadas: <b>${revisadas.length}</b></div>
+          <div class="saldo">PENDIENTES: ${pendientes.length}</div>
+        </aside>
+      </header>
+      <h1>Reporte de Alertas de Cajeros</h1>
+    `;
+
+    const theadHtml = `
+      <thead>
+        <tr>
+          <th>Fecha / Hora</th>
+          <th>Estado</th>
+          <th>Cajero</th>
+          <th>Tipo de Alerta</th>
+          <th>Detalle / Resolución Admin</th>
+        </tr>
+      </thead>
+    `;
+
+    const pieFinalHtml = `
+      <div class="total-mes">Total de alertas listadas: ${lista.length} &nbsp;·&nbsp; Pendientes: ${pendientes.length} &nbsp;·&nbsp; Verificadas: ${revisadas.length}</div>
+      <div class="pie">Sistemas Pala POS &middot; Reporte de Control Interno de Cajeros</div>
+    `;
+
+    const bloquesPaginasHtml = paginas.map((filasPag, idxPag) => {
+      const esPrimera = idxPag === 0;
+      const esUltima = idxPag === totalPags - 1;
+      const separadorSup = esPrimera
+        ? ''
+        : `<div class="sep-hoja"><span>Reporte de Alertas de Cajeros &middot; ${esc(negocio)}</span><span>Página ${idxPag + 1} de ${totalPags}</span></div>`;
+      return `
+        <section class="pagina-a4 ${esUltima ? '' : 'salto-pagina'}">
+          ${esPrimera ? cabeceraHtml : separadorSup}
+          <table>
+            ${theadHtml}
+            <tbody>${filasPag}</tbody>
+          </table>
+          ${esUltima ? pieFinalHtml : `<div class="pie-continuacion">Continúa en página ${idxPag + 2} de ${totalPags} &rarr;</div>`}
+        </section>
+      `;
+    }).join('');
+
+    const cssPaginado = `
+      @page{size:A4 portrait;margin:9mm}
+      *{box-sizing:border-box}
+      html,body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:0;background:#fff;font-size:9pt}
+      .pagina-a4{width:100%;background:#fff}
+      .salto-pagina{page-break-after:always;break-after:page;border-bottom:2px dashed #cbd5e1;padding-bottom:14px;margin-bottom:18px}
+      .sep-hoja{display:flex;justify-content:space-between;align-items:center;border-top:2px solid #27364a;border-bottom:1px solid #cbd5e1;background:#f1f5f9;color:#1e293b;font-weight:700;font-size:8.5pt;padding:6px 10px;margin-bottom:10px;border-radius:4px}
+      .cabecera{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:8px}
+      .marca{min-width:0;flex:1}
+      .negocio{font-size:24pt;line-height:1.05;font-weight:800;letter-spacing:-0.5px;color:#14243d;margin:0 0 3px;text-transform:uppercase}
+      .subtitulo{font-size:13pt;font-weight:bold;color:#687887;margin-bottom:3px}
+      .adicional{font-size:8.8pt;line-height:1.3;color:#333}
+      .datos{width:225px;flex-shrink:0;display:flex;flex-direction:column;gap:4px}
+      .dato{background:#edf0f4;border-radius:7px;padding:6px 10px;font-size:10pt}
+      .dato b{font-weight:800}
+      .saldo{background:${colorCajaPend};color:#fff;font-weight:800;border-radius:8px;padding:8px 10px;font-size:13pt;white-space:nowrap}
+      h1{font-size:17pt;margin:8px 0 10px;color:#101827}
+      table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.6pt}
+      thead th{background:#27364a;color:#fff;font-size:9pt;text-align:left;padding:5px 7px;white-space:nowrap}
+      tbody td{padding:4px 7px;border-bottom:1px solid #d9dde2;vertical-align:top;line-height:1.22;overflow-wrap:anywhere}
+      tbody tr:nth-child(even){background:#f1f3f6}
+      th:nth-child(1){width:14%}
+      th:nth-child(2){width:13%}
+      th:nth-child(3){width:11%}
+      th:nth-child(4){width:24%}
+      th:nth-child(5){width:38%}
+      .est-pend{display:inline-block;background:#ffedd5;color:#c2410c;border:1px solid #fdba74;font-weight:800;font-size:7.8pt;padding:2px 5px;border-radius:5px}
+      .est-ok{display:inline-block;background:#dcfce7;color:#15803d;border:1px solid #86efac;font-weight:800;font-size:7.8pt;padding:2px 5px;border-radius:5px}
+      .est-medida{display:inline-block;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-weight:800;font-size:7.8pt;padding:2px 5px;border-radius:5px}
+      .nota-admin{margin-top:2px;font-size:8.2pt;font-weight:bold;color:#b91c1c}
+      .pie-continuacion{margin-top:8px;text-align:right;font-size:8.5pt;font-weight:700;color:#475569}
+      .total-mes{font-size:10pt;font-weight:bold;margin-top:10px;padding:7px 10px;background:#f1f5f9;border-top:2px solid #27364a;text-align:right;color:#1e293b}
+      .pie{margin-top:10px;text-align:center;font-size:8.8pt;color:#333}
+      @media print{
+        .salto-pagina{border-bottom:0!important;padding-bottom:0!important;margin-bottom:0!important}
+        body{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      }
+    `;
+
+    const docCompletoA4 = `<!doctype html><html><head><meta charset="utf-8" /><title>Reporte de Alertas de Cajeros - ${esc(negocio)}</title><style>${cssPaginado}</style></head><body>${bloquesPaginasHtml}</body></html>`;
+    const cssVistaModal = cssPaginado
+      .replace(/\bbody\b/g, '#sp-comprobante-papel')
+      .replace(/\.pagina-a4\b/g, '#sp-comprobante-papel .pagina-a4');
+    spAbrirComprobanteModal(`<style>${cssVistaModal}</style>${bloquesPaginasHtml}`, 'Reporte de Alertas de Cajeros');
+    const papelEl = document.querySelector('#sp-comprobante-modal #sp-comprobante-papel');
+    if (papelEl) {
+      papelEl.style.maxWidth = '820px';
+      papelEl.style.width = '100%';
+      papelEl.style.maxHeight = '72vh';
+      papelEl.style.overflowY = 'auto';
+      papelEl.classList.add('sp-reporte-multipagina');
+      papelEl.dataset.docPrintA4 = docCompletoA4;
+    }
+    } else {
+      window.print();
+    }
+  };
+
+  window.spEnviarAlertasAdminWhatsApp = function () {
+    const lista = spObtenerAlertasFiltradas();
+    if (!lista.length) {
+      alert('No hay alertas registradas para enviar por WhatsApp.');
+      return;
+    }
+    let negocio = String((typeof spObtenerNombreNegocioSeguro === 'function' ? spObtenerNombreNegocioSeguro() : (localStorage.getItem('sp_client_name') || '')) || '').replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ\s.,&-]/g, '').trim() || 'MI NEGOCIO';
+    const pendientes = lista.filter(a => a.estado === 'PENDIENTE');
+    const revisadas = lista.filter(a => a.estado !== 'PENDIENTE').slice(0, 15);
+
+    const lineas = [
+      `*🔔 REPORTE DE ALERTAS DE CAJEROS - ${negocio.toUpperCase()}*`,
+      `Fecha: ${new Date().toLocaleDateString('es-AR')} ${new Date().toLocaleTimeString('es-AR', {hour:'2-digit',minute:'2-digit'})}`,
+      ''
+    ];
+
+    if (pendientes.length) {
+      lineas.push(`*⚠️ PENDIENTES DE VERIFICAR (${pendientes.length}):*`);
+      pendientes.forEach((a, i) => {
+        lineas.push(`${i + 1}. *${a.titulo}*`);
+        lineas.push(`   Cajero: ${a.cajero} (${a.fecha} ${a.hora})`);
+        lineas.push(`   ${a.detalle}`);
+      });
+      lineas.push('');
+    }
+
+    if (revisadas.length) {
+      lineas.push(`*✅ REVISADAS RECIENTEMENTE (${revisadas.length}):*`);
+      revisadas.forEach((a, i) => {
+        const estadoTxt = a.resolucion === 'MEDIDA' ? `⚠️ Medida: ${a.notaAdmin}` : '✓ OK, todo bien';
+        lineas.push(`${i + 1}. *${a.titulo}* — Cajero: ${a.cajero} (${a.fecha} ${a.hora}) -> ${estadoTxt}`);
+      });
+    }
+
+    const texto = lineas.join('\n').slice(0, 3800);
+    const url = 'https://wa.me' + encodeURIComponent(texto);
+    window.open(url, '_blank');
+  };
+  spInicializarPermisosAlertaUsuarios();
+  setInterval(spVerificarAvisoIngresoAdmin, 2500);
+})();
+
+// ============================================================================
+// MODO SEGURO PARA CAJERO EN MODAL USUARIOS (SOLO CAMBIAR SU PROPIA CONTRASEÑA)
+// ============================================================================
+(function () {
+  function spAplicarModoSoloClaveCajero() {
+    const modal = document.getElementById('modal-usuarios');
+    if (!modal) return;
+    const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+    const box = modal.querySelector('.modal.modal-usuarios');
+    const selectorBarra = modal.querySelector('.usuarios-selector-barra');
+    const colPermisos = modal.querySelector('.usuarios-permisos-col');
+    const colsWrap = modal.querySelector('.usuarios-editor-columnas');
+    const eliminarWrap = modal.querySelector('.usuarios-eliminar-wrap');
+    const titulo = document.getElementById('titulo-editor-usuario');
+    const selUsuario = document.getElementById('admin-usuario-lista');
+    const inpUsuario = document.getElementById('nuevo-usuario');
+    const inpNombre = document.getElementById('nuevo-nombre-completo');
+    const contClave = document.getElementById('contenido-acordeon-clave-usuario');
+    const txtAcordeon = document.getElementById('texto-acordeon-clave-usuario');
+    const btnGuardar = modal.querySelector('.usuario-acciones .btn-success');
+
+    if (esAdmin) {
+      if (box) box.style.maxWidth = '';
+      if (selectorBarra) selectorBarra.style.display = '';
+      if (colPermisos) colPermisos.style.display = '';
+      if (colsWrap) colsWrap.style.gridTemplateColumns = '';
+      if (eliminarWrap) eliminarWrap.style.display = '';
+      if (inpUsuario) inpUsuario.readOnly = false;
+      if (inpNombre) inpNombre.readOnly = false;
+      if (btnGuardar) btnGuardar.textContent = '✔ Guardar Cajero';
+      return;
+    }
+
+    // Si es un cajero: forzar su propio usuario y ocultar configuración/permisos
+    const actual = String(
+      window.spCajeroActual ||
+      document.getElementById('sp-pill-cajero')?.textContent ||
+      ''
+    ).trim();
+
+    if (selUsuario && actual) {
+      const opt = Array.from(selUsuario.options).find(
+        o => String(o.value || '').trim().toLowerCase() === actual.toLowerCase()
+      );
+      if (opt && selUsuario.value !== opt.value) {
+        selUsuario.value = opt.value;
+        if (typeof spCargarPermisosUsuario === 'function') spCargarPermisosUsuario();
+      }
+    }
+
+    if (box) box.style.maxWidth = '450px';
+    if (selectorBarra) selectorBarra.style.display = 'none';
+    if (colPermisos) colPermisos.style.display = 'none';
+    if (colsWrap) colsWrap.style.gridTemplateColumns = '1fr';
+    if (eliminarWrap) eliminarWrap.style.display = 'none';
+    if (titulo) titulo.textContent = 'CAMBIAR MI CONTRASEÑA';
+    if (inpUsuario) {
+      if (!inpUsuario.value && actual) inpUsuario.value = actual;
+      inpUsuario.readOnly = true;
+    }
+    if (inpNombre) inpNombre.readOnly = true;
+    if (contClave) contClave.style.display = 'block';
+    if (txtAcordeon) txtAcordeon.textContent = '▾ Cambiar contraseña';
+    if (btnGuardar) btnGuardar.textContent = '✔ Guardar Contraseña';
+  }
+
+  // Observar apertura de #modal-usuarios para aplicar el modo inmediatamente
+  document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('modal-usuarios');
+    if (!modal) return;
+    const obs = new MutationObserver(() => {
+      if (modal.style.display !== 'none' && getComputedStyle(modal).display !== 'none') {
+        spAplicarModoSoloClaveCajero();
+      }
+    });
+    obs.observe(modal, { attributes: true, attributeFilter: ['style', 'class'] });
+  });
+
+  // También ejecutar si el DOM ya está cargado
+  setTimeout(() => {
+    const modal = document.getElementById('modal-usuarios');
+    if (!modal || modal._spObsClaveCajero) return;
+    modal._spObsClaveCajero = true;
+    const obs = new MutationObserver(() => {
+      if (modal.style.display !== 'none' && getComputedStyle(modal).display !== 'none') {
+        spAplicarModoSoloClaveCajero();
+      }
+    });
+    obs.observe(modal, { attributes: true, attributeFilter: ['style', 'class'] });
+  }, 500);
+})();
+
+// ============================================================================
+// TARJETA DE CÓDIGO DE BARRAS DEL ADMINISTRADOR PARA AUTORIZACIONES EN CAJA
+// ============================================================================
+(function () {
+  const KEY_ADMIN_BARCODE = 'sp_admin_master_barcode_v1';
+
+  const spGuardarCodigoAdminPersistente = (val, omitirPushLocal) => {
+    const limpio = String(val || '').replace(/[^A-Za-z0-9\-]/g, '').trim();
+    if (!limpio || limpio.length < 4) return;
+    try { localStorage.setItem(KEY_ADMIN_BARCODE, limpio); } catch (_) {}
+    try { localStorage.setItem(KEY_ADMIN_BARCODE + '_bak', limpio); } catch (_) {}
+    try { document.cookie = KEY_ADMIN_BARCODE + '=' + encodeURIComponent(limpio) + '; path=/; max-age=315360000'; } catch (_) {}
+    try { if (typeof spSyncProgramarGuardar === 'function') spSyncProgramarGuardar(); } catch (_) {}
+    if (!omitirPushLocal) {
+      try {
+        const ipSec = (localStorage.getItem('sp_wifi_local_ip') || '').trim();
+        if (!ipSec || /localhost|127\.0\.0\.1/i.test(ipSec)) {
+          fetch((typeof spWifiLocalBaseUrl==='function'?spWifiLocalBaseUrl():'http://127.0.0.1:3000')+'/api/sync', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
+            if (d && d.payload && typeof d.payload === 'object') {
+              d.payload[KEY_ADMIN_BARCODE] = limpio;
+              fetch((typeof spWifiLocalBaseUrl==='function'?spWifiLocalBaseUrl():'http://127.0.0.1:3000')+'/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version_esperada: (typeof d.version === 'number' ? d.version : 0), payload: d.payload }) }).catch(() => {});
+            }
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+  };
+
+  window.spAplicarCodigoAdminExterno = function (nuevoCod) {
+    const limpio = String(nuevoCod || '').replace(/[^A-Za-z0-9\-]/g, '').trim().toUpperCase();
+    if (!limpio || limpio.length < 4) return false;
+    const actual = (() => { try { return String(localStorage.getItem(KEY_ADMIN_BARCODE) || '').trim(); } catch (_) { return ''; } })();
+    if (actual === limpio) return true;
+    spGuardarCodigoAdminPersistente(limpio, true);
+    if (typeof window.spRenderTarjetaAdminBarcode === 'function') window.spRenderTarjetaAdminBarcode();
+    return true;
+  };
+
+  window.spObtenerCodigoAdminBarcode = function () {
+    let code = '';
+    try { code = String(localStorage.getItem(KEY_ADMIN_BARCODE) || '').replace(/[^A-Za-z0-9\-]/g, '').trim(); } catch (_) {}
+    if (!code || code.length < 4) {
+      try { code = String(localStorage.getItem(KEY_ADMIN_BARCODE + '_bak') || '').replace(/[^A-Za-z0-9\-]/g, '').trim(); } catch (_) {}
+    }
+    if (!code || code.length < 4) {
+      try {
+        const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + KEY_ADMIN_BARCODE + '=([^;]+)'));
+        if (m) code = decodeURIComponent(m[1]).replace(/[^A-Za-z0-9\-]/g, '').trim();
+      } catch (_) {}
+    }
+    if (!code || code.length < 4) {
+      const rnd = Math.floor(10000000 + Math.random() * 89999999);
+      code = 'ADM' + rnd;
+    }
+    spGuardarCodigoAdminPersistente(code);
+    return code;
+  };
+
+  window.spRegenerarCodigoAdminBarcode = function () {
+    if (!(typeof spEsAdministrador === 'function' && spEsAdministrador())) return;
+    const rnd = Math.floor(10000000 + Math.random() * 89999999);
+    const nuevo = 'ADM' + rnd;
+    spGuardarCodigoAdminPersistente(nuevo);
+    spRenderTarjetaAdminBarcode();
+    if (typeof spNotificar === 'function') spNotificar('Nuevo código de Administrador generado: ' + nuevo, 'success');
+  };
+
+  window.spActualizarEstadoBotonCajeroAdmin = function () {
+    const cBox = document.getElementById('sp-cb-cajero-connect-box');
+    const btn = document.getElementById('sp-btn-cajero-conectar-admin');
+    const badge = document.getElementById('sp-cb-cajero-badge');
+    const desc = document.getElementById('sp-cb-cajero-desc');
+    if (!cBox || !btn) return;
+    const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+    if (esAdmin) {
+      cBox.style.display = 'none';
+      return;
+    }
+    cBox.style.display = 'block';
+    const conectado = localStorage.getItem('sp_cajero_conectado_admin') === '1' && !!(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url'));
+    if (conectado) {
+      btn.style.background = '#16a34a';
+      btn.style.boxShadow = '0 4px 14px rgba(22,163,74,0.35)';
+      btn.textContent = '🟢 Conectado con Admin';
+      if (badge) { badge.style.background = '#dcfce7'; badge.style.color = '#166534'; badge.textContent = 'Conectado'; }
+      if (desc) desc.textContent = 'Caja vinculada con PC 1 (Administrador). Tocá el botón verde si necesitás desconectar (requiere clave Admin).';
+    } else {
+      btn.style.background = '#2563eb';
+      btn.style.boxShadow = '0 4px 12px rgba(37,99,235,0.28)';
+      btn.textContent = '🔗 Conectar con Admin';
+      if (badge) { badge.style.background = '#e2e8f0'; badge.style.color = '#334155'; badge.textContent = 'Sin vincular'; }
+      if (desc) desc.textContent = 'Conectá esta caja con la PC 1 del Administrador para sincronizar autorizaciones y alertas en tiempo real.';
+    }
+  };
+
+  const spValidarPasswordAdminLocal = (passIngresada) => {
+    const p = String(passIngresada || '').trim();
+    if (!p) return false;
+    try {
+      const usuarios = JSON.parse(localStorage.getItem('sp_usuarios') || localStorage.getItem('usuarios') || '[]');
+      if (Array.isArray(usuarios) && usuarios.length) {
+        const admins = usuarios.filter(u => u && (u.rol === 'admin' || u.esAdmin || /admin/i.test(String(u.nombre || u.usuario || ''))));
+        if (admins.some(a => String(a.password || a.clave || a.pass || '').trim() === p)) return true;
+      }
+    } catch (_) {}
+    if (typeof window.spVerificarPasswordAdmin === 'function') {
+      try { if (window.spVerificarPasswordAdmin(p)) return true; } catch (_) {}
+    }
+    return false;
+  };
+
+    let _spAlertasPollEnCurso = false;
+    window.spDescargarAlertasServidorLocal = async function () {
+      if (_spAlertasPollEnCurso) return;
+      _spAlertasPollEnCurso = true;
+      try {
+        if (!(typeof spEsAdministrador === 'function' && spEsAdministrador())) return;
+        const r = await fetch('http://127.0.0.1:3000/api/sync/alertas', {
+          cache: 'no-store',
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!d || d.ok !== true || !Array.isArray(d.alertas) || !d.alertas.length) return;
+        const locales = spLeerAlertasAdmin();
+        const idsLocales = new Set(locales.map(a => String(a && a.id || '')).filter(Boolean));
+        let nuevas = 0;
+        d.alertas.forEach(rem => {
+          const id = String(rem && rem.id || '');
+          if (id && !idsLocales.has(id)) {
+            locales.unshift(rem);
+            idsLocales.add(id);
+            nuevas++;
+          } else if (id) {
+            // Actualizar el estado (OK/medida) sin volver a convertirlo en pendiente.
+            const i = locales.findIndex(a => String(a && a.id || '') === id);
+            if (i >= 0 && rem.estado && rem.estado !== 'PENDIENTE') locales[i] = Object.assign({}, locales[i], rem);
+          }
+        });
+        if (nuevas > 0) {
+          locales.sort((a, b) => Number(b && b.timestamp || 0) - Number(a && a.timestamp || 0));
+          spGuardarAlertasAdmin(locales.slice(0, 300), true);
+          if (typeof spActualizarBotonAlertasAdmin === 'function') spActualizarBotonAlertasAdmin();
+        }
+      } catch (e) {
+        // La consulta vuelve a intentarse en el siguiente ciclo; no interrumpe la caja.
+      } finally {
+        _spAlertasPollEnCurso = false;
+      }
+    };
+
+window.spPublicarAdminConfigLocal = function () {
+    try {
+      const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+      const conectadoComoSecundaria = localStorage.getItem('sp_cajero_conectado_admin') === '1';
+      if (!esAdmin || conectadoComoSecundaria) return;
+      const codigoAdmin = String(localStorage.getItem('sp_admin_master_barcode_v1') || '').trim();
+      let usuarios = [];
+      try { usuarios = JSON.parse(localStorage.getItem('sp_usuarios') || '[]'); } catch (_) {}
+      if (!codigoAdmin && (!Array.isArray(usuarios) || !usuarios.length)) return;
+      const urlLocal = 'http://' + ['127','0','0','1'].join('.') + ':3000/api/sync/admin-config';
+      fetch(urlLocal, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ codigoAdmin, usuarios })
+      }).catch(() => {});
+    } catch (_) {}
+  };
+
+  window.spDescargarAdminConfigRemoto = async function (urlBaseOverride) {
+    try {
+      const esSec = localStorage.getItem('sp_cajero_conectado_admin') === '1';
+      const base = String(urlBaseOverride || (esSec ? (localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url')) : (typeof spWifiLocalBaseUrl === 'function' ? spWifiLocalBaseUrl() : 'http://127.0.0.1:3000')) || '').trim().replace(/\/+$/, '');
+      if (!base) return false;
+      const r = await fetch(base + '/api/sync/admin-config', { cache: 'no-store' });
+      if (!r.ok) return false;
+      const d = await r.json();
+      if (!d || !d.ok) return false;
+      if (d.codigoAdmin && String(d.codigoAdmin).trim().length >= 4) {
+        const cod = String(d.codigoAdmin).trim();
+        localStorage.setItem('sp_admin_master_barcode_v1', cod);
+        if (typeof window.spAplicarCodigoAdminExterno === 'function') {
+          window.spAplicarCodigoAdminExterno(cod);
+        }
+      }
+      if (Array.isArray(d.usuarios) && d.usuarios.length > 0) {
+        const localesAct = (() => { try { const a = JSON.parse(localStorage.getItem('sp_usuarios') || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } })();
+        const pendientesUsr = typeof spObtenerUsuariosOffline === 'function' ? spObtenerUsuariosOffline() : [];
+        const fusionados = d.usuarios.slice();
+        let faltanEnServidor = false;
+        [...localesAct, ...pendientesUsr].forEach(pu => {
+          if (!pu || !pu.usuario) return;
+          const idx = fusionados.findIndex(x => x && String(x.usuario || '').toLowerCase() === String(pu.usuario).toLowerCase());
+          if (idx >= 0) {
+            if (pendientesUsr.some(p => String(p.usuario || '').toLowerCase() === String(pu.usuario).toLowerCase())) {
+              fusionados[idx] = { ...fusionados[idx], ...pu };
+              faltanEnServidor = true;
+            }
+          } else {
+            fusionados.push(pu);
+            if (typeof spEncolarUsuarioOffline === 'function') spEncolarUsuarioOffline(pu);
+            faltanEnServidor = true;
+          }
+        });
+        localStorage.setItem('sp_usuarios', JSON.stringify(fusionados));
+        if (faltanEnServidor && typeof spSyncSincronizarUsuariosPendientes === 'function') {
+          spSyncSincronizarUsuariosPendientes(base);
+        }
+        if (typeof spActualizarListaLogin === 'function') spActualizarListaLogin(); const _mUsr = document.getElementById('modal-usuarios'); if (typeof spRenderAdministracionUsuarios === 'function' && (!_mUsr || _mUsr.style.display === 'none')) spRenderAdministracionUsuarios();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  // Enganchar spSet para publicar al instante apenas se guarda un cajero o permiso en PC 1
+  if (!window._spHookAdminCfgSet) {
+    window._spHookAdminCfgSet = true;
+    const _origSetCfg = window.spSet;
+    if (typeof _origSetCfg === 'function') {
+      window.spSet = function (k, v) {
+        const res = _origSetCfg.apply(this, arguments);
+        if (k === SP_KEYS.USUARIOS || k === 'sp_usuarios' || k === 'sp_admin_master_barcode_v1') {
+          setTimeout(() => { if (typeof window.spPublicarAdminConfigLocal === 'function') window.spPublicarAdminConfigLocal(); }, 50);
+        }
+        return res;
+      };
+    }
+  }
+
+  setInterval(async () => {
+    try {
+      const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+      const conectadoComoSecundaria = localStorage.getItem('sp_cajero_conectado_admin') === '1';
+      await window.spDescargarAdminConfigRemoto();
+      if (esAdmin && !conectadoComoSecundaria) {
+        await window.spPublicarAdminConfigLocal();
+      }
+    } catch (_) {}
+  }, 2000);
+
+  // Canal de alertas independiente: consulta frecuente sin ralentizar la sincronización general.
+  setInterval(() => {
+    if (typeof window.spDescargarAlertasServidorLocal === 'function') {
+      window.spDescargarAlertasServidorLocal();
+    }
+  }, 400);
+
+  window.spToggleConexionCajeroConAdmin = async function () {
+    const conectado = localStorage.getItem('sp_cajero_conectado_admin') === '1' && !!(localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url'));
+
+    // SI YA ESTA CONECTADO (VERDE) -> PEDIR CONTRASEÑA DE ADMIN PARA DESCONECTAR
+    if (conectado) {
+      let modal = document.getElementById('sp-modal-desconectar-admin');
+      if (modal) modal.remove();
+      const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+      const bgModal = oscuro ? '#0f172a' : '#ffffff';
+      const fgModal = oscuro ? '#f8fafc' : '#0f172a';
+      const bdModal = oscuro ? '#334155' : '#cbd5e1';
+      const bgInput = oscuro ? '#1e293b' : '#f8fafc';
+
+      modal = document.createElement('div');
+      modal.id = 'sp-modal-desconectar-admin';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.68);z-index:100050;display:flex;align-items:center;justify-content:center;padding:16px;';
+      modal.innerHTML =
+        '<div id="sp-desc-adm-box" style="width:min(380px,94vw);background:' + bgModal + ';color:' + fgModal + ';border-radius:14px;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.45);border:1px solid ' + bdModal + ';">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+            '<strong style="font-size:15px;">🔐 Autorización del Administrador</strong>' +
+            '<button type="button" id="sp-desc-adm-x" style="border:0;background:transparent;color:inherit;font-size:18px;cursor:pointer;font-weight:800;">✕</button>' +
+          '</div>' +
+          '<p style="margin:0 0 12px;font-size:12.5px;opacity:.85;line-height:1.4;">Ingresá la contraseña del Administrador para desconectar esta caja de la PC 1.</p>' +
+          '<input id="sp-desc-adm-pass" type="password" placeholder="Contraseña de Administrador..." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;border:1px solid #94a3b8;font-size:14px;font-weight:700;margin-bottom:8px;background:' + bgInput + ';color:inherit;" />' +
+          '<div id="sp-desc-adm-err" style="font-size:12px;color:#dc2626;font-weight:700;min-height:16px;margin-bottom:10px;"></div>' +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+            '<button type="button" id="sp-desc-adm-cancel" style="padding:8px 14px;border-radius:8px;border:1px solid #94a3b8;background:transparent;color:inherit;font-weight:700;cursor:pointer;">Cancelar</button>' +
+            '<button type="button" id="sp-desc-adm-ok" style="padding:8px 14px;border-radius:8px;border:0;background:#dc2626;color:#fff;font-weight:800;cursor:pointer;">Desconectar</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(modal);
+      const cerrar = () => { modal.style.display = 'none'; setTimeout(() => { try { modal.remove(); } catch (_) {} }, 100); };
+      modal.querySelector('#sp-desc-adm-box').addEventListener('click', e => e.stopPropagation());
+      modal.addEventListener('click', e => { if (e.target === modal) cerrar(); });
+      modal.querySelector('#sp-desc-adm-x').onclick = cerrar;
+      modal.querySelector('#sp-desc-adm-cancel').onclick = cerrar;
+      const inp = modal.querySelector('#sp-desc-adm-pass');
+      const err = modal.querySelector('#sp-desc-adm-err');
+      const confirmarDesconexion = () => {
+        if (!spValidarPasswordAdminLocal(inp.value)) {
+          err.textContent = 'Contraseña de Administrador incorrecta.';
+          inp.focus();
+          inp.select();
+          return;
+        }
+        try {
+          localStorage.removeItem('sp_cajero_conectado_admin');
+          localStorage.removeItem('sp_wifi_local_ip'); localStorage.removeItem('sp_sync_wifi_url'); localStorage.removeItem('sp_cajero_conectado_admin'); localStorage.setItem('sp_sync_modo_nube_v1', 'desconectado');
+          localStorage.removeItem('sp_sync_wifi_url');
+        } catch (_) {}
+        spActualizarEstadoBotonCajeroAdmin();
+        if (typeof spNotificar === 'function') spNotificar('Caja desconectada de PC 1 (Administrador).', 'info');
+        cerrar();
+      };
+      modal.querySelector('#sp-desc-adm-ok').onclick = confirmarDesconexion;
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmarDesconexion(); } });
+      setTimeout(() => inp.focus(), 40);
+      return;
+    }
+
+    // SI NO ESTA CONECTADO -> BUSCAR AUTOMATICAMENTE PC 1 Y CONECTAR SIN PEDIR NADA
+    const btn = document.getElementById('sp-btn-cajero-conectar-admin');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Conectando con Admin...'; }
+
+    const intentarConectarA = async (rawIp) => {
+      const clean = String(rawIp || '').trim().replace(/\/+$/, '');
+      if (!clean) return false;
+      const base = /^https?:\/\//i.test(clean) ? clean : ('http://' + clean + (clean.includes(':') ? '' : ':3000'));
+      const ctrl = new AbortController();
+      const t = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 1400);
+      let rInfo;
+      try {
+        rInfo = await fetch(base + '/api/info', { cache: 'no-store', signal: ctrl.signal });
+      } finally {
+        clearTimeout(t);
+      }
+      if (!rInfo || !rInfo.ok) return false;
+
+      let remoto = null;
+      try {
+        const rSync = await fetch(base + '/api/sync', { cache: 'no-store' });
+        if (rSync.ok) remoto = await rSync.json();
+      } catch (_) {}
+
+      localStorage.setItem('sp_wifi_local_ip', base);
+      localStorage.setItem('sp_sync_wifi_url', base);
+      localStorage.setItem('sp_cajero_conectado_admin', '1');
+      await window.spDescargarAdminConfigRemoto(base);
+
+      if (typeof spWifiLocalInicializarConexion === 'function') {
+        try { await spWifiLocalInicializarConexion(base, false, null); } catch (_) {}
+      }
+      const codRemoto = remoto && remoto.payload && remoto.payload[KEY_ADMIN_BARCODE];
+      if (codRemoto && String(codRemoto).trim().length >= 4 && typeof window.spAplicarCodigoAdminExterno === 'function') {
+        window.spAplicarCodigoAdminExterno(String(codRemoto).trim());
+      }
+      if (remoto && remoto.payload && Array.isArray(remoto.payload[SP_KEYS.USUARIOS]) && remoto.payload[SP_KEYS.USUARIOS].length) {
+        try { localStorage.setItem(SP_KEYS.USUARIOS, JSON.stringify(remoto.payload[SP_KEYS.USUARIOS])); } catch (_) {}
+      }
+      if (remoto && remoto.payload && Array.isArray(remoto.payload[SP_KEYS.USUARIOS]) && remoto.payload[SP_KEYS.USUARIOS].length) {
+        try { localStorage.setItem(SP_KEYS.USUARIOS, JSON.stringify(remoto.payload[SP_KEYS.USUARIOS])); } catch (_) {}
+      }
+      if (remoto && remoto.payload && Array.isArray(remoto.payload[SP_KEYS.USUARIOS]) && remoto.payload[SP_KEYS.USUARIOS].length) {
+        try { localStorage.setItem(SP_KEYS.USUARIOS, JSON.stringify(remoto.payload[SP_KEYS.USUARIOS])); } catch (_) {}
+      }
+      spActualizarEstadoBotonCajeroAdmin();
+      if (typeof spNotificar === 'function') spNotificar('🟢 Conectado automáticamente con PC 1 (Administrador).', 'success');
+      return true;
+    };
+
+    const escanearRedLocalAdmin = async () => {
+      const subredes = new Set(['192.168.1', '192.168.0', '192.168.56', '10.0.0']);
+      let miIpPropia = '';
+      try {
+        if (typeof spWifiLocalObtenerInfo === 'function') {
+          const info = await spWifiLocalObtenerInfo();
+          miIpPropia = String((info && (info.ip || info.ipv4)) || '').trim();
+          const partes = miIpPropia.split('.');
+          if (partes.length === 4) subredes.add(partes.slice(0, 3).join('.'));
+        }
+      } catch (_) {}
+
+      const probarHost = (urlBase) => new Promise((resolve, reject) => {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => { try { ctrl.abort(); } catch (_) {} reject(); }, 1100);
+        fetch(urlBase + '/api/info', { cache: 'no-store', signal: ctrl.signal })
+          .then(r => r.ok ? r.json() : Promise.reject())
+          .then(d => {
+            clearTimeout(t);
+            if (d && (d.ok || d.app || d.port || d.ip || d.ipv4)) resolve(urlBase);
+            else reject();
+          })
+          .catch(() => { clearTimeout(t); reject(); });
+      });
+
+      // Primero buscar otras PCs en la red Wi-Fi (PC 1)
+      const tareasRemotas = [];
+      subredes.forEach(pref => {
+        for (let i = 1; i <= 254; i++) {
+          const ipTest = pref + '.' + i;
+          if (miIpPropia && ipTest === miIpPropia) continue;
+          tareasRemotas.push(probarHost('http://' + ipTest + ':3000'));
+        }
+      });
+
+      try {
+        return await Promise.any(tareasRemotas);
+      } catch (_) {}
+
+      // Respaldo: servidor local en esta misma PC (127.0.0.1:3000)
+      try {
+        return await probarHost('http://127.0.0.1:3000');
+      } catch (_) {
+        return '';
+      }
+    };
+
+    try {
+      const candidatas = Array.from(new Set([
+        (typeof spSyncObtenerUrlWifi === 'function' ? spSyncObtenerUrlWifi() : ''),
+        localStorage.getItem('sp_wifi_local_ip'),
+        localStorage.getItem('sp_sync_wifi_url'),
+        localStorage.getItem('sp_wifi_server_url')
+      ].map(x => String(x || '').trim()).filter(Boolean)));
+
+      for (const ipCand of candidatas) {
+        try {
+          if (await intentarConectarA(ipCand)) return;
+        } catch (_) {}
+      }
+
+      if (btn) btn.textContent = '⏳ Buscando PC 1 en el Wi-Fi...';
+      const ipDetectada = await escanearRedLocalAdmin();
+      if (ipDetectada) {
+        try {
+          if (await intentarConectarA(ipDetectada)) return;
+        } catch (_) {}
+      }
+
+      if (typeof spNotificar === 'function') {
+        spNotificar('No se encontró la PC 1 en el Wi-Fi. Verificá que PC 1 esté abierta en la misma red.', 'warning');
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+      spActualizarEstadoBotonCajeroAdmin();
+    }
+  };
+
+  window.spRenderTarjetaAdminBarcode = function () {
+    const box = document.getElementById('sp-cb-admin-master-box');
+    const cont = document.getElementById('sp-cb-admin-svg');
+    if (!box || !cont) return;
+    const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+    if (!esAdmin) {
+      box.style.display = 'none';
+      if (typeof window.spActualizarEstadoBotonCajeroAdmin === 'function') window.spActualizarEstadoBotonCajeroAdmin();
+      return;
+    }
+    const cBox = document.getElementById('sp-cb-cajero-connect-box');
+    if (cBox) cBox.style.display = 'none';
+    box.style.display = 'block';
+    const code = spObtenerCodigoAdminBarcode();
+    let htmlCode = `<div style="font-family:monospace;font-weight:800;font-size:15px;letter-spacing:1.5px;color:#0f172a;padding:6px;">${code}</div>`;
+    if (typeof window.spGenerarSVGCode128 === 'function') {
+      const svgStr = window.spGenerarSVGCode128(String(code), 46);
+      htmlCode = `<div style="width:100%;max-width:240px;margin:0 auto;text-align:center;">${svgStr}<div style="font-family:monospace;font-weight:800;font-size:13px;letter-spacing:1.4px;color:#0f172a;margin-top:3px;">${code}</div></div>`;
+    }
+    if (cont.tagName && cont.tagName.toLowerCase() === 'svg') {
+      const wrap = document.createElement('div');
+      wrap.id = 'sp-cb-admin-svg';
+      wrap.style.cssText = 'width:100%;display:flex;justify-content:center;align-items:center;padding:4px 0;';
+      wrap.innerHTML = htmlCode;
+      cont.replaceWith(wrap);
+    } else {
+      cont.innerHTML = htmlCode;
+    }
+  };
+
+  window.spSincronizarCodigoAdminDesdePC1 = async function () {
+    const aplicarCodigoSincronizado = (nuevoCod, origenTexto) => {
+      const limpio = String(nuevoCod || '').replace(/[^A-Za-z0-9\-]/g, '').trim().toUpperCase();
+      if (!limpio || limpio.length < 4) return false;
+      spGuardarCodigoAdminPersistente(limpio);
+      spRenderTarjetaAdminBarcode();
+      if (typeof spNotificar === 'function') {
+        spNotificar('Código Admin sincronizado (' + limpio + ')' + (origenTexto ? ' desde ' + origenTexto : ''), 'success');
+      }
+      return true;
+    };
+
+    const consultarServidorPC1 = async (baseUrl) => {
+      const cleanUrl = String(baseUrl || '').trim().replace(/\/+$/, '');
+      if (!cleanUrl) return null;
+      const urlFinal = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : ('http://' + cleanUrl + (cleanUrl.includes(':') ? '' : ':3000'));
+      const resp = await fetch(urlFinal + '/api/sync', { cache: 'no-store' });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      const cod = data && data.payload && data.payload[KEY_ADMIN_BARCODE];
+      if (cod && String(cod).trim().length >= 4) return { code: String(cod).trim(), url: urlFinal };
+      return null;
+    };
+
+    const posiblesUrls = [];
+    try {
+      const cand = [
+        (typeof spSyncObtenerUrlWifi === 'function' ? spSyncObtenerUrlWifi() : ''),
+        localStorage.getItem('sp_wifi_local_ip'),
+        localStorage.getItem('sp_sync_wifi_url'),
+        localStorage.getItem('sp_wifi_server_url'),
+        localStorage.getItem('sp_multicaja_url'),
+        (window.location && /^https?:$/i.test(window.location.protocol) && !/localhost|127\.0\.0\.1/i.test(window.location.hostname) ? window.location.origin : '')
+      ];
+      cand.forEach(u => {
+        const s = String(u || '').trim();
+        if (s && !posiblesUrls.includes(s)) posiblesUrls.push(s);
+      });
+    } catch (_) {}
+    for (const u of posiblesUrls) {
+      try {
+        const res = await consultarServidorPC1(u);
+        if (res && aplicarCodigoSincronizado(res.code, res.url)) return;
+      } catch (_) {}
+    }
+
+    let modal = document.getElementById('sp-modal-sync-admin-pc1');
+    if (modal) modal.remove();
+    const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const ipGuardada = (() => {
+      try {
+        const u = localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || localStorage.getItem('sp_wifi_server_url') || localStorage.getItem('sp_multicaja_url') || '';
+        return u.replace(/^https?:\/\//i, '').replace(/:\d+.*$/, '');
+      } catch (_) { return ''; }
+    })();
+
+    modal = document.createElement('div');
+    modal.id = 'sp-modal-sync-admin-pc1';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.65);z-index:100040;display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div id="sp-sync-pc1-box" style="width:min(440px,95vw);background:${oscuro ? '#0f172a' : '#ffffff'};color:${oscuro ? '#f8fafc' : '#0f172a'};border-radius:14px;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,.45);border:1px solid ${oscuro ? '#334155' : '#cbd5e1'};">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong style="font-size:15px;">📡 Sincronizar Código Admin con PC 1</strong>
+          <button type="button" id="sp-sync-pc1-x" style="border:0;background:transparent;color:inherit;font-size:18px;cursor:pointer;font-weight:800;">✕</button>
+        </div>
+        <p style="margin:0 0 12px;font-size:12.5px;opacity:.85;line-height:1.4;">Sincronizá esta caja (PC 2) con el código de Administrador de la PC 1 para usar la misma tarjeta en ambas computadoras.</p>
+
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid ${oscuro ? '#334155' : '#cbd5e1'};margin-bottom:12px;background:${oscuro ? '#1e293b' : '#f8fafc'};">
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:5px;">Opción 1 · Por Wi-Fi Local (IP de la PC 1)</label>
+          <div style="display:flex;gap:8px;">
+            <input id="sp-sync-pc1-ip" type="text" value="${ipGuardada}" placeholder="Ej: 192.168.1.10" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid #94a3b8;font-size:13px;font-weight:700;background:${oscuro ? '#0f172a' : '#ffffff'};color:inherit;" />
+            <button type="button" id="sp-sync-pc1-btn-wifi" style="padding:7px 12px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">Conectar</button>
+          </div>
+          <div id="sp-sync-pc1-estado" style="font-size:11.5px;margin-top:5px;min-height:16px;color:#2563eb;font-weight:700;"></div>
+        </div>
+
+        <div style="padding:10px 12px;border-radius:10px;border:1px solid ${oscuro ? '#334155' : '#cbd5e1'};margin-bottom:14px;background:${oscuro ? '#1e293b' : '#f8fafc'};">
+          <label style="display:block;font-size:12px;font-weight:800;margin-bottom:5px;">Opción 2 · Escanear o escribir el código de PC 1</label>
+          <div style="display:flex;gap:8px;">
+            <input id="sp-sync-pc1-cod" type="text" placeholder="Escaneá la tarjeta o escribí ADM..." style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid #94a3b8;font-size:13px;font-weight:700;text-transform:uppercase;background:${oscuro ? '#0f172a' : '#ffffff'};color:inherit;" />
+            <button type="button" id="sp-sync-pc1-btn-cod" style="padding:7px 12px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">Aplicar</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" id="sp-sync-pc1-cerrar" style="padding:7px 14px;border-radius:8px;border:1px solid #94a3b8;background:transparent;color:inherit;font-weight:700;font-size:12.5px;cursor:pointer;">Cancelar</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const cerrar = () => { modal.style.display = 'none'; setTimeout(() => { try { modal.remove(); } catch (_) {} }, 120); };
+    modal.querySelector('#sp-sync-pc1-box').addEventListener('click', e => e.stopPropagation());
+    modal.addEventListener('click', e => { if (e.target === modal) cerrar(); });
+    modal.querySelector('#sp-sync-pc1-x').onclick = cerrar;
+    modal.querySelector('#sp-sync-pc1-cerrar').onclick = cerrar;
+
+    const inpIp = modal.querySelector('#sp-sync-pc1-ip');
+    const est = modal.querySelector('#sp-sync-pc1-estado');
+    modal.querySelector('#sp-sync-pc1-btn-wifi').onclick = async () => {
+      const ip = String(inpIp.value || '').trim();
+      if (!ip) { est.style.color = '#dc2626'; est.textContent = 'Ingresá la IP de la PC 1.'; inpIp.focus(); return; }
+      est.style.color = '#2563eb';
+      est.textContent = 'Conectando con PC 1...';
+      try {
+        const res = await consultarServidorPC1(ip);
+        if (res && aplicarCodigoSincronizado(res.code, res.url)) {
+          try { localStorage.setItem('sp_wifi_server_url', res.url); } catch (_) {}
+          cerrar();
+        } else {
+          est.style.color = '#dc2626';
+          est.textContent = 'Conectó, pero PC 1 aún no tiene un código guardado. Abrí Códigos de Barra en PC 1 primero.';
+        }
+      } catch (err) {
+        est.style.color = '#dc2626';
+        est.textContent = 'No se pudo conectar a esa IP. Verificá el Wi-Fi o usá la Opción 2.';
+      }
+    };
+
+    const inpCod = modal.querySelector('#sp-sync-pc1-cod');
+    const aplicarManual = () => {
+      const v = String(inpCod.value || '').trim();
+      if (aplicarCodigoSincronizado(v, 'ingreso manual/escáner')) cerrar();
+      else inpCod.focus();
+    };
+    modal.querySelector('#sp-sync-pc1-btn-cod').onclick = aplicarManual;
+    inpCod.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); aplicarManual(); } });
+    setTimeout(() => (ipGuardada ? inpCod : inpIp).focus(), 40);
+  };
+  window.spGenerarHojaTarjetasAdminBarcode = function (opts) {
+    if (!(typeof spEsAdministrador === 'function' && spEsAdministrador())) return;
+    const cfg = (typeof opts === 'object' && opts !== null) ? opts : { cantidad: opts, ocultarCodigo: arguments[1] };
+    const cant = Math.min(120, Math.max(1, Math.floor(Number(cfg.cantidad) || 1)));
+    const ocultar = !!cfg.ocultarCodigo;
+    const mostrarNegocio = cfg.mostrarNegocio !== false;
+    const fondo = String(cfg.fondo || '#ffffff');
+    const tinta = String(cfg.tinta || '#000000');
+    const tam = String(cfg.tamano || 'mediana');
+
+    const medidas = tam === 'chica'
+      ? { wMm: 50, hMm: 25, barH: 32, fsTit: '9px', fsSub: '7.5px', fsNeg: '8px', pad: '2mm', fsCod: '10px' }
+      : (tam === 'grande'
+          ? { wMm: 75, hMm: 42, barH: 54, fsTit: '12px', fsSub: '9.5px', fsNeg: '10px', pad: '3.5mm', fsCod: '13px' }
+          : { wMm: 60, hMm: 32, barH: 42, fsTit: '10.5px', fsSub: '8.5px', fsNeg: '9px', pad: '2.5mm', fsCod: '11.5px' });
+
+    const code = spObtenerCodigoAdminBarcode();
+    let negocio = String((typeof spObtenerNombreNegocioSeguro === 'function' ? spObtenerNombreNegocioSeguro() : (localStorage.getItem('sp_client_name') || '')) || '').replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ\s.,&-]/g, '').trim() || 'MI NEGOCIO';
+
+    let svgMarkup = '';
+    if (typeof window.spGenerarSVGCode128 === 'function') {
+      const rawSvg = window.spGenerarSVGCode128(String(code), medidas.barH).replace(/fill="#000"/gi, `fill="${tinta}"`).replace(/background:#fff;?/gi, `background:${fondo};`); svgMarkup = `<div style="width:100%;">${rawSvg}${ocultar ? '' : `<div style="font-family:monospace;font-size:${medidas.fsCod};font-weight:800;letter-spacing:1.2px;margin-top:2px;color:${tinta};">${code}</div>`}</div>`;
+    } else {
+      svgMarkup = `<div style="font-family:monospace;font-size:14px;font-weight:800;padding:6px 0;color:${tinta};">${ocultar ? '••••••••••' : code}</div>`;
+    }
+
+    const tarjetaHtml = `
+      <div style="width:${medidas.wMm}mm;min-height:${medidas.hMm}mm;border:1px dashed #64748b;border-radius:6px;padding:${medidas.pad};box-sizing:border-box;background:${fondo};color:${tinta};text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;break-inside:avoid;page-break-inside:avoid;">
+        ${mostrarNegocio ? `<div style="font-size:${medidas.fsNeg};font-weight:800;letter-spacing:.4px;text-transform:uppercase;opacity:.88;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${String(negocio).replace(/</g,'&lt;')}</div>` : ''}
+        <div style="font-size:${medidas.fsTit};font-weight:900;margin:1.5px 0 3px;">🔐 AUTORIZACIÓN ADMIN</div>
+        <div style="width:100%;display:flex;justify-content:center;align-items:center;overflow:hidden;">${svgMarkup}</div>
+        <div style="font-size:${medidas.fsSub};margin-top:2px;opacity:.85;">Uso exclusivo de supervisión en caja</div>
+      </div>
+    `;
+
+    const celdas = Array.from({ length: cant }, () => tarjetaHtml).join('');
+    const grillaHtml = `<div style="display:flex;flex-wrap:wrap;gap:4mm;align-items:flex-start;justify-content:flex-start;background:#fff;padding:6mm;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;">${celdas}</div>`;
+
+    let visor = document.getElementById('sp-visor-hoja-tarjetas-admin');
+    if (visor) visor.remove();
+    visor = document.createElement('div');
+    visor.id = 'sp-visor-hoja-tarjetas-admin';
+    visor.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.82);z-index:100035;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
+    visor.innerHTML = `
+      <div id="sp-visor-hoja-box" style="width:min(940px,96vw);height:min(92vh,880px);background:#e2e8f0;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #94a3b8;">
+        <div style="padding:12px 18px;background:#1e293b;color:#f8fafc;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <strong style="font-size:14px;">🖨️ Vista previa · Tarjetas de Administrador (×${cant})</strong>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="sp-btn-reconfig-tarjetas" style="padding:7px 12px;border-radius:8px;border:1px solid #64748b;background:transparent;color:#f8fafc;font-weight:700;font-size:12.5px;cursor:pointer;">⚙️ Configurar</button>
+            <button type="button" id="sp-btn-print-tarjetas-ahora" style="padding:7px 16px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
+            <button type="button" id="sp-btn-cerrar-visor-tarjetas" style="padding:7px 12px;border-radius:8px;border:0;background:#ef4444;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">✕ Cerrar</button>
+          </div>
+        </div>
+        <div style="flex:1;overflow:auto;padding:18px;display:flex;justify-content:center;align-items:flex-start;">
+          <div style="width:100%;max-width:680px;min-height:360px;background:#ffffff;border:1px solid #cbd5e1;border-radius:4px;">
+            ${grillaHtml}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const contenedor = document.body;
+    contenedor.appendChild(visor);
+
+    const cerrarVisorSeguro = () => { try { visor.style.pointerEvents = 'none'; visor.style.opacity = '0'; visor.style.visibility = 'hidden'; setTimeout(() => { try { visor.style.display = 'none'; } catch (_) {} }, 80); } catch (err) {} };
+
+    visor.querySelector('#sp-visor-hoja-box').addEventListener('click', (e) => e.stopPropagation());
+    visor.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === visor) cerrarVisorSeguro();
+    });
+    visor.querySelector('#sp-btn-cerrar-visor-tarjetas').onclick = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); cerrarVisorSeguro(); return false; };
+    visor.querySelector('#sp-btn-reconfig-tarjetas').onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cerrarVisorSeguro();
+      window.spImprimirTarjetaAdminBarcode();
+    };
+    visor.querySelector('#sp-btn-print-tarjetas-ahora').onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const btnP = visor.querySelector('#sp-btn-print-tarjetas-ahora');
+      if (btnP) { btnP.disabled = true; btnP.textContent = '⏳ Preparando impresión...'; }
+      let stPrint = document.getElementById('sp-tarjetas-print-style');
+      if (!stPrint) {
+        stPrint = document.createElement('style');
+        stPrint.id = 'sp-tarjetas-print-style';
+        document.head.appendChild(stPrint);
+      }
+      stPrint.textContent = '@media print { body > *:not(#area-impresion) { display: none !important; } #area-impresion { display: block !important; position: static !important; visibility: visible !important; opacity: 1 !important; width: 100% !important; background: #fff !important; } #area-impresion * { visibility: visible !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }';
+      const area = document.getElementById('area-impresion');
+      if (area) {
+        area.innerHTML = grillaHtml;
+        area.style.display = 'block';
+      }
+      try {
+        if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1000))]);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        let impreso = false;
+        if (window.spElectron && typeof window.spElectron.imprimirComprobante === 'function') {
+          try {
+            await window.spElectron.imprimirComprobante();
+            impreso = true;
+          } catch (_) {}
+        }
+        if (!impreso) {
+          window.focus();
+          window.print();
+        }
+      } finally {
+        if (area) area.style.display = '';
+        if (stPrint) stPrint.remove();
+        if (btnP && btnP.isConnected) {
+          btnP.disabled = false;
+          btnP.textContent = '🖨️ Imprimir / Guardar PDF';
+        }
+      }
+    };
+  };
+
+  window.spImprimirTarjetaAdminBarcode = function () {
+    if (!(typeof spEsAdministrador === 'function' && spEsAdministrador())) return;
+    let modal = document.getElementById('sp-modal-config-tarjeta-admin');
+    if (modal) modal.remove();
+    const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const inpStyle = `padding:7px 10px;border-radius:8px;border:1px solid ${oscuro ? '#475569' : '#cbd5e1'};font-size:13px;font-weight:700;${oscuro ? 'background:#1e293b;color:#f8fafc;' : 'background:#f8fafc;color:#0f172a;'}`;
+    modal = document.createElement('div');
+    modal.id = 'sp-modal-config-tarjeta-admin';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.72);z-index:100025;display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div id="sp-cfg-tarjeta-box" style="width:min(450px,95vw);border-radius:14px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.45);${oscuro ? 'background:#0f172a;color:#f1f5f9;border:1px solid #334155;' : 'background:#ffffff;color:#0f172a;'}">
+        <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">🖨️ Configurar Tarjetas de Administrador</h3>
+        <p style="margin:0 0 14px;font-size:12.5px;opacity:.82;">Personalizá cantidad, tamaño, colores y visibilidad del código antes de imprimir.</p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Cantidad de tarjetas</label>
+            <input id="sp-cant-tarjetas-admin" type="number" min="1" max="120" value="1" style="width:100%;box-sizing:border-box;${inpStyle}" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:5px;">Tamaño de tarjeta</label>
+            <select id="sp-tam-tarjetas-admin" style="width:100%;box-sizing:border-box;${inpStyle}">
+              <option value="chica">Compacta (50 × 25 mm)</option>
+              <option value="mediana" selected>Estándar (60 × 32 mm)</option>
+              <option value="grande">Grande (75 × 42 mm)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="sp-presets-cant-admin" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          ${[1, 2, 4, 6, 9, 12].map(n => `<button type="button" data-cant="${n}" style="padding:5px 11px;border-radius:7px;border:1px solid ${n === 1 ? '#2563eb' : (oscuro ? '#475569' : '#cbd5e1')};background:${n === 1 ? '#2563eb' : 'transparent'};color:${n === 1 ? '#ffffff' : 'inherit'};font-weight:700;font-size:12px;cursor:pointer;">×${n}</button>`).join('')}
+        </div>
+
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;cursor:pointer;user-select:none;">
+            <input id="sp-mostrar-texto-tarjeta-admin" type="checkbox" checked style="width:16px;height:16px;cursor:pointer;" />
+            <span>Mostrar código impreso</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;cursor:pointer;user-select:none;">
+            <input id="sp-mostrar-negocio-tarjeta-admin" type="checkbox" checked style="width:16px;height:16px;cursor:pointer;" />
+            <span>Mostrar negocio</span>
+          </label>
+        </div>
+
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;">
+            <span>Fondo:</span>
+            <select id="sp-fondo-tarjeta-admin" style="${inpStyle}">
+              <option value="#ffffff" selected>Blanco</option>
+              <option value="#fef9c3">Amarillo suave</option>
+              <option value="#eff6ff">Celeste suave</option>
+              <option value="#f1f5f9">Gris claro</option>
+            </select>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;">
+            <span>Tinta:</span>
+            <input id="sp-tinta-tarjeta-admin" type="color" value="#000000" style="width:34px;height:30px;padding:1px;border-radius:6px;border:1px solid #94a3b8;cursor:pointer;" />
+          </label>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" id="sp-cancelar-cfg-tarjeta" style="padding:8px 14px;border-radius:8px;border:1px solid #94a3b8;background:transparent;color:inherit;font-weight:700;font-size:13px;cursor:pointer;">Cancelar</button>
+          <button type="button" id="sp-generar-cfg-tarjeta" style="padding:8px 16px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">Vista previa / Imprimir</button>
+        </div>
+      </div>
+    `;
+
+    const contGenerador = document.querySelector('.sp-cb-ventana') || document.body;
+    contGenerador.appendChild(modal);
+
+    const box = modal.querySelector('#sp-cfg-tarjeta-box');
+    const inpCant = modal.querySelector('#sp-cant-tarjetas-admin');
+    const btnsPreset = Array.from(modal.querySelectorAll('#sp-presets-cant-admin button[data-cant]'));
+
+    const cerrarModalSeguro = () => {
+      modal.style.display = 'none';
+      setTimeout(() => { try { modal.remove(); } catch (err) {} }, 250);
+    };
+
+    const actualizarResaltado = (val) => {
+      btnsPreset.forEach(b => {
+        const activo = Number(b.dataset.cant) === Number(val);
+        b.style.background = activo ? '#2563eb' : 'transparent';
+        b.style.color = activo ? '#ffffff' : 'inherit';
+        b.style.borderColor = activo ? '#2563eb' : (oscuro ? '#475569' : '#cbd5e1');
+      });
+    };
+
+    box.addEventListener('click', (e) => e.stopPropagation());
+    modal.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target === modal) cerrarModalSeguro();
+    });
+
+    btnsPreset.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        inpCant.value = btn.dataset.cant;
+        actualizarResaltado(btn.dataset.cant);
+      });
+    });
+
+    inpCant.addEventListener('input', () => actualizarResaltado(inpCant.value));
+
+    modal.querySelector('#sp-cancelar-cfg-tarjeta').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cerrarModalSeguro();
+    });
+
+    modal.querySelector('#sp-generar-cfg-tarjeta').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const cant = Number(inpCant.value) || 1;
+      const tamano = modal.querySelector('#sp-tam-tarjetas-admin').value;
+      const ocultarCodigo = !modal.querySelector('#sp-mostrar-texto-tarjeta-admin').checked;
+      const mostrarNegocio = !!modal.querySelector('#sp-mostrar-negocio-tarjeta-admin').checked;
+      const fondo = modal.querySelector('#sp-fondo-tarjeta-admin').value;
+      const tinta = modal.querySelector('#sp-tinta-tarjeta-admin').value;
+      cerrarModalSeguro();
+      window.spGenerarHojaTarjetasAdminBarcode({ cantidad: cant, tamano, ocultarCodigo, mostrarNegocio, fondo, tinta });
+    });
+  };
+
+  window.spSolicitarAutorizacionAdminBarcode = function (motivoDetalle, onAutorizado) {
+    let modal = document.getElementById('sp-modal-auth-admin-barcode');
+    if (modal) modal.remove();
+
+    const oscuro = document.body.classList.contains('dark-mode') || document.documentElement.getAttribute('data-theme') === 'dark';
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const codeEsperado = spObtenerCodigoAdminBarcode();
+
+    modal = document.createElement('div');
+    modal.id = 'sp-modal-auth-admin-barcode';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.76);z-index:100020;display:flex;align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML = `
+      <div style="width:min(440px,94vw);border-radius:16px;padding:22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.55);border:2px solid #2563eb;${oscuro ? 'background:#0f172a;color:#f8fafc;' : 'background:#ffffff;color:#0f172a;'}">
+        <div style="width:54px;height:54px;margin:0 auto 10px;border-radius:50%;background:#dbeafe;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-size:26px;">🔐</div>
+        <h3 style="margin:0 0 6px;font-size:18px;font-weight:800;">Autorización de Administrador</h3>
+        <p style="margin:0 0 10px;font-size:13px;opacity:.88;line-height:1.4;">Esta acción requiere que el Administrador escanee su código de barras de autorización.</p>
+        <div style="padding:8px 10px;border-radius:8px;font-size:12px;font-weight:700;margin-bottom:12px;${oscuro ? 'background:#1e293b;color:#93c5fd;' : 'background:#eff6ff;color:#1e40af;'}">${esc(motivoDetalle)}</div>
+        <input id="sp-input-auth-admin-barcode" type="password" autocomplete="off" placeholder="Escaneá el código del Administrador..." style="width:100%;box-sizing:border-box;text-align:center;font-size:16px;font-weight:800;letter-spacing:1px;padding:11px 12px;border-radius:10px;border:2px solid #3b82f6;${oscuro ? 'background:#1e293b;color:#f8fafc;' : 'background:#f8fafc;color:#0f172a;'}" />
+        <div id="sp-auth-admin-barcode-err" style="min-height:18px;margin-top:6px;font-size:12px;font-weight:700;color:#ef4444;"></div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;">
+          <button type="button" id="sp-btn-confirmar-auth-barcode" style="padding:9px 16px;border-radius:9px;border:0;background:#2563eb;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">✓ Autorizar</button>
+          <button type="button" id="sp-btn-cancelar-auth-barcode" style="padding:9px 14px;border-radius:9px;border:1px solid #94a3b8;background:transparent;color:inherit;font-weight:700;font-size:13px;cursor:pointer;">Cancelar</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const inp = modal.querySelector('#sp-input-auth-admin-barcode');
+    const err = modal.querySelector('#sp-auth-admin-barcode-err');
+
+    const validar = () => {
+      const leido = String(inp.value || '').trim().toUpperCase();
+      if (!leido) { inp.focus(); return; }
+      if (leido === codeEsperado.toUpperCase()) {
+        modal.remove();
+        try {
+          if (typeof window.spRegistrarAlertaAdmin === 'function') {
+            window.spRegistrarAlertaAdmin(
+              'alertaEliminarProductoVenta',
+              'Retiro/ajuste de ítem autorizado con tarjeta Admin',
+              motivoDetalle,
+              {},
+              window.spCajeroActual || document.getElementById('sp-pill-cajero')?.textContent || 'Cajero'
+            );
+          }
+        } catch (_) {}
+        if (typeof onAutorizado === 'function') onAutorizado();
+        setTimeout(() => {
+          const busc = document.getElementById('codigo') || document.getElementById('input-codigo');
+          if (busc) busc.focus();
+        }, 60);
+      } else {
+        err.textContent = '❌ Código inválido. Escaneá la tarjeta del Administrador.';
+        inp.value = '';
+        inp.focus();
+      }
+    };
+
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); validar(); }
+      if (e.key === 'Escape') { e.preventDefault(); modal.remove(); }
+    });
+    modal.querySelector('#sp-btn-confirmar-auth-barcode').addEventListener('click', validar);
+    modal.querySelector('#sp-btn-cancelar-auth-barcode').addEventListener('click', () => modal.remove());
+    setTimeout(() => inp.focus(), 50);
+  };
+
+  // Renderizar automáticamente la tarjeta cada vez que el Administrador abre el Generador de Códigos de Barra
+  setInterval(() => {
+    const panel = document.getElementById('sp-panel-codigos-barra') || document.getElementById('sp-cb-admin-master-box')?.closest('[id]');
+    const box = document.getElementById('sp-cb-admin-master-box');
+    if (box) {
+      const esAdmin = typeof spEsAdministrador === 'function' && spEsAdministrador();
+      if (!esAdmin) {
+        box.style.display = 'none';
+        if (typeof window.spActualizarEstadoBotonCajeroAdmin === 'function') window.spActualizarEstadoBotonCajeroAdmin();
+      } else if (box.style.display === 'none' || !box.querySelector('#sp-cb-admin-svg')?.innerHTML) {
+        spRenderTarjetaAdminBarcode();
+      }
+    }
+  }, 800);
+})();
+    // =========================================================================
+    // MONITOR Y CONTROL DE PCs CONECTADAS EN WI-FI LOCAL (SOLO ADMIN PRINCIPAL)
+    // =========================================================================
+    let spTimerRefrescoModalPcs = null;
+
+    function spObtenerClientIdLocal() {
+      let cid = localStorage.getItem('sp_wifi_client_id');
+      if (!cid) {
+        cid = 'TERM-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+        localStorage.setItem('sp_wifi_client_id', cid);
+      }
+      return cid;
+    }
+
+    function spObtenerHostnameLocal() {
+      try {
+        if (window.spDesktopBridge && typeof window.spDesktopBridge.getHostname === 'function') {
+          const h = window.spDesktopBridge.getHostname();
+          if (h) return h;
+        }
+      } catch (_) {}
+      return localStorage.getItem('sp_wifi_nombre_equipo') || spObtenerClientIdLocal();
+    }
+
+    function spObtenerUrlBaseWifiLocal() {
+      try {
+        if (typeof spWifiLocalBaseUrl === 'function') {
+          const u = spWifiLocalBaseUrl();
+          if (u) return u.replace(/\/$/, '');
+        }
+        const guardada = String(localStorage.getItem('sp_wifi_local_ip') || '').trim();
+        if (guardada) return /^https?:\/\//i.test(guardada) ? guardada.replace(/\/$/, '') : 'http://' + guardada.replace(/\/$/, '');
+      } catch (_) {}
+      return 'http://' + '127.0.0' + '.1:3000';
+    }
+
+    function spObtenerMetricasLocalesTerminal() {
+      try {
+        const cajero = String(typeof spCajeroActual !== 'undefined' && spCajeroActual ? spCajeroActual : '').trim();
+        const caja = typeof spNormalizarCaja === 'function' ? spNormalizarCaja() : { turnos: [] };
+        const cajaAbierta = Boolean(cajero && (caja.turnos || []).some(t => t && !t.cerrado && String(t.usuario ?? t.cajero ?? '').trim().toLowerCase() === cajero.toLowerCase()));
+        const ahora = new Date();
+        const hoyISO = typeof spFechaLocalISO === 'function' ? spFechaLocalISO() : (ahora.getFullYear() + '-' + String(ahora.getMonth() + 1).padStart(2, '0') + '-' + String(ahora.getDate()).padStart(2, '0'));
+        const hoyAR = String(ahora.getDate()).padStart(2, '0') + '/' + String(ahora.getMonth() + 1).padStart(2, '0') + '/' + ahora.getFullYear();
+        const turnosCerradosIds = new Set(
+          (Array.isArray(caja.turnos) ? caja.turnos : [])
+            .filter(t => t && t.cerrado && t.id)
+            .map(t => String(t.id))
+        );
+        const ventas = typeof spGet === 'function' ? spGet(SP_KEYS.VENTAS) : [];
+        const ventasCajeroHoy = (Array.isArray(ventas) ? ventas : []).filter(v => {
+          if (!v || v.estado === 'ANULADA' || v.estado === 'DEVUELTA') return false;
+          const rawFecha = String(v.fechaISO || v.fecha || v.createdAt || '').trim();
+          const esHoy = rawFecha.startsWith(hoyISO) || rawFecha.startsWith(hoyAR);
+          const usrV = String(v.cajero || v.usuario || v.vendedor || '').trim().toLowerCase();
+          if (!esHoy || (cajero && usrV !== cajero.toLowerCase())) return false;
+          if (!cajaAbierta) return false;
+          if (v.turnoId && turnosCerradosIds.has(String(v.turnoId))) return false;
+          if (typeof spTurnoActualId !== 'undefined' && spTurnoActualId && v.turnoId && String(v.turnoId) !== String(spTurnoActualId)) return false;
+          return true;
+        });
+        const totalHoy = ventasCajeroHoy.reduce((acc, v) => acc + Number(v.total || 0), 0);
+        return { cajaAbierta, ticketsHoy: ventasCajeroHoy.length, totalHoy };
+      } catch (_) {
+        return { cajaAbierta: false, ticketsHoy: 0, totalHoy: 0 };
+      }
+    }
+
+    async function spEnviarHeartbeatWifiLocal() {
+      try {
+        if (typeof spSyncEsWifiLocal !== 'function' || !spSyncEsWifiLocal()) return;
+        const baseUrl = spObtenerUrlBaseWifiLocal();
+        const cfg = typeof spSyncObtenerConfigWifi === 'function' ? spSyncObtenerConfigWifi() : {};
+        const metricas = spObtenerMetricasLocalesTerminal();
+        const resp = await fetch(baseUrl + '/api/wifi/heartbeat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_id: spObtenerClientIdLocal(),
+            hostname: spObtenerHostnameLocal(),
+            cajero: String(typeof spCajeroActual !== 'undefined' && spCajeroActual ? spCajeroActual : 'En pantalla de login'),
+            es_principal: cfg && cfg.rol === 'principal',
+            caja_abierta: metricas.cajaAbierta,
+            tickets_hoy: metricas.ticketsHoy,
+            total_hoy: metricas.totalHoy,
+            so: navigator.platform || 'Windows'
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (data && data.desconectada && (!cfg || cfg.rol !== 'principal')) {
+          if (typeof spSyncDesactivarWifiLocal === 'function') spSyncDesactivarWifiLocal();
+          alert('Esta PC fue desconectada por el Administrador de la PC Principal.');
+          location.reload();
+          return;
+        }
+        if (cfg && cfg.rol === 'principal' && typeof spEsAdministrador === 'function' && spEsAdministrador()) {
+          spActualizarContadorPcsConectadas();
+        }
+      } catch (_) {}
+    }
+
+    async function spActualizarContadorPcsConectadas() {
+      try {
+        const btnPcs = document.getElementById('btn-admin-pcs-conectadas');
+        if (!btnPcs) return;
+        const esAdminWifi = (typeof spEsAdministrador === 'function' && spEsAdministrador()) &&
+                            (typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal());
+        btnPcs.style.display = esAdminWifi ? 'inline-flex' : 'none';
+        if (!esAdminWifi) return;
+        const resp = await fetch('http://127.0.0.1:3000/api/wifi/clientes');
+        const data = await resp.json();
+        if (data && data.ok) {
+          const span = document.getElementById('sp-contador-pcs-conectadas');
+          if (span) span.textContent = String(data.totalEnLinea || 1);
+        }
+      } catch (_) {}
+    }
+
+    function spAbrirModalPcsConectadas() {
+      const modal = document.getElementById('modal-pcs-conectadas');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      spRefrescarPcsConectadas();
+      if (spTimerRefrescoModalPcs) clearInterval(spTimerRefrescoModalPcs);
+      spTimerRefrescoModalPcs = setInterval(spRefrescarPcsConectadas, 4000);
+    }
+
+    function spCerrarModalPcsConectadas() {
+      const modal = document.getElementById('modal-pcs-conectadas');
+      if (modal) modal.style.display = 'none';
+      if (spTimerRefrescoModalPcs) {
+        clearInterval(spTimerRefrescoModalPcs);
+        spTimerRefrescoModalPcs = null;
+      }
+    }
+
+    async function spRefrescarPcsConectadas() {
+      const tbody = document.getElementById('tbody-pcs-conectadas');
+      if (!tbody) return;
+      try {
+        const resp = await fetch('http://127.0.0.1:3000/api/wifi/clientes');
+        const data = await resp.json();
+        const lista = (data && Array.isArray(data.clientes)) ? data.clientes : [];
+        const span = document.getElementById('sp-contador-pcs-conectadas');
+        if (span) span.textContent = String(data.totalEnLinea || lista.length || 1);
+
+        const kpiLinea = document.getElementById('sp-kpi-pcs-linea');
+        const kpiCajas = document.getElementById('sp-kpi-pcs-cajas');
+        const kpiTickets = document.getElementById('sp-kpi-pcs-tickets');
+        const kpiTotal = document.getElementById('sp-kpi-pcs-total');
+        if (kpiLinea) kpiLinea.textContent = String(lista.filter(x => x.enLinea).length);
+        if (kpiCajas) kpiCajas.textContent = String(lista.filter(x => x.enLinea && x.cajaAbierta).length);
+        if (kpiTickets) kpiTickets.textContent = String(lista.reduce((a, x) => a + Number(x.ticketsHoy || 0), 0));
+        if (kpiTotal) {
+          const sumaTotal = lista.reduce((a, x) => a + Number(x.totalHoy || 0), 0);
+          kpiTotal.textContent = '$ ' + sumaTotal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        try {
+          const hoyISO1 = typeof spFechaLocalISO === 'function' ? spFechaLocalISO(new Date()) : new Date().toISOString().slice(0, 10);
+          const ventasHoy1 = ((typeof spGet === 'function' ? spGet(SP_KEYS.VENTAS) : []) || []).filter(v => {
+            const _perPcs = String(window._spPeriodoPcs || 'dia');
+const _dHoyPcs = new Date();
+const _dSemPcs = new Date(_dHoyPcs.getFullYear(), _dHoyPcs.getMonth(), _dHoyPcs.getDate() - 6);
+const _hoyPcs = typeof spFechaLocalISO === 'function' ? spFechaLocalISO(_dHoyPcs) : _dHoyPcs.toISOString().slice(0, 10);
+const _semPcs = typeof spFechaLocalISO === 'function' ? spFechaLocalISO(_dSemPcs) : _dSemPcs.toISOString().slice(0, 10);
+const _mesPcs = _hoyPcs.slice(0, 7);
+const _anioPcs = _hoyPcs.slice(0, 4);
+const spEnPeriodoPcs = (isoRaw, objFallback) => {
+  let s = String(isoRaw || '').trim();
+  if (!s && objFallback && typeof objFallback === 'object') {
+    s = String(objFallback.fechaISO || objFallback.cerradoFechaISO || objFallback.fecha || objFallback.horaCierre || objFallback.abiertoEn || '').trim();
+  }
+  let f = '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) f = s.slice(0, 10);
+  else {
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) f = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  if (!f) return true;
+  if (_perPcs === 'anio') return f.startsWith(_anioPcs);
+  if (_perPcs === 'mes') return f.startsWith(_mesPcs);
+  if (_perPcs === 'semana') return f >= _semPcs && f <= _hoyPcs;
+  return f === _hoyPcs;
+};
+    if (!v || !spEnPeriodoPcs(v.fechaISO, v)) return false;
+            const neta = typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(v) : v;
+            return String(neta.estado || '').toUpperCase() !== 'DEVUELTA' && Number(neta.total || 0) > 0;
+          });
+          const totTickets1 = ventasHoy1.length;
+          const totMonto1 = ventasHoy1.reduce((acc, v) => acc + Number((typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(v) : v).total || 0), 0);
+          const sumaTerm1 = lista.reduce((a, x) => a + Number(x.totalHoy || 0), 0);
+          const tkTerm1 = lista.reduce((a, x) => a + Number(x.ticketsHoy || 0), 0);
+          const _lblPer = { dia: 'HOY', semana: 'ESTA SEMANA', mes: 'ESTE MES', anio: 'ESTE AÑO' }[String(window._spPeriodoPcs || 'dia')] || 'HOY'; if (kpiTickets && kpiTickets.previousElementSibling) kpiTickets.previousElementSibling.textContent = 'TICKETS ' + _lblPer + ' (TODAS LAS PCS)'; if (kpiTotal && kpiTotal.previousElementSibling) kpiTotal.previousElementSibling.textContent = 'VENDIDO ' + _lblPer + ' EN RED'; if (kpiTickets) kpiTickets.textContent = String(Math.max(totTickets1, tkTerm1));
+          if (kpiTotal) kpiTotal.textContent = '$ ' + Math.max(totMonto1, sumaTerm1).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        } catch (_) {}
+
+        if (!lista.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="padding:24px;text-align:center;color:#64748b;font-size:15px;">No hay equipos registrados todavía.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = lista.map(c => {
+          const horaDesde = c.conectadoDesde ? new Date(c.conectadoDesde).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+          const badgeEstado = c.bloqueada
+            ? '<span style="background:#fee2e2;color:#b91c1c;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12.5px;display:inline-block;">🚫 Bloqueada por Admin</span>'
+            : (c.enLinea
+                ? `<span style="background:#dcfce7;color:#15803d;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12.5px;display:inline-block;">🟢 En línea · hace ${c.haceSegundos}s</span><div style="font-size:11.5px;color:#64748b;margin-top:3px;">Conectada desde ${horaDesde}</div>`
+                : `<span style="background:#f1f5f9;color:#475569;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12.5px;display:inline-block;">⚪ Inactiva · hace ${c.haceSegundos}s</span>`);
+          const badgeCaja = c.cajaAbierta
+            ? '<span style="background:#dbeafe;color:#1d4ed8;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11.5px;display:inline-block;margin-top:4px;">🔓 Caja Abierta</span>'
+            : '<span style="background:#f1f5f9;color:#64748b;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11.5px;display:inline-block;margin-top:4px;">🔒 Caja Cerrada</span>';
+          const rolTag = c.esPrincipal
+            ? '<span style="background:#0f172a;color:#fff;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11px;margin-left:6px;">PC PRINCIPAL</span>'
+            : '<span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11px;margin-left:6px;">TERMINAL WIFI</span>';
+          const montoStr = '$ ' + Number(c.totalHoy || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const accion = c.esPrincipal
+            ? '<span style="color:#475569;font-size:13px;font-weight:600;">Servidor Central</span>'
+            : (c.bloqueada
+                ? `<button type="button" onclick="spPermitirPcWifi('${String(c.clientId).replace(/'/g, '')}','${String(c.ip).replace(/'/g, '')}')" style="background:#16a34a;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;">✓ Permitir acceso</button>`
+                : `<button type="button" onclick="spDesconectarPcWifi('${String(c.clientId).replace(/'/g, '')}','${String(c.ip).replace(/'/g, '')}','${String(c.hostname).replace(/'/g, '')}')" style="background:#dc2626;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;">🔌 Desconectar PC</button>`);
+          return `
+            <tr style="border-bottom:1px solid #e2e8f0;">
+              <td style="padding:14px;">
+                <div style="font-size:15px;font-weight:800;color:#0f172a;">${c.hostname || 'Equipo'} ${rolTag}</div>
+                <div style="font-size:12px;color:#64748b;margin-top:3px;">ID: ${c.clientId}</div>
+              </td>
+              <td style="padding:14px;font-family:monospace;font-size:14px;font-weight:700;color:#334155;">${c.ip || '-'}</td>
+              <td style="padding:14px;">
+                <div style="font-weight:700;color:#0f172a;font-size:14.5px;">👤 ${c.cajero || 'En pantalla de login'}</div>
+                ${badgeCaja}
+              </td>
+              <td style="padding:14px;">
+                <div style="font-weight:800;color:#059669;font-size:15px;">${montoStr}</div>
+                <div style="font-size:12px;color:#64748b;margin-top:2px;">${Number(c.ticketsHoy || 0)} ticket(s) hoy</div>
+              </td>
+              <td style="padding:14px;">${badgeEstado}</td>
+              <td style="padding:14px;text-align:right;">${accion}</td>
+            </tr>
+          `;
+        }).join('');
+        try {
+          window._spFiltroCajeroPcs = window._spFiltroCajeroPcs || '';
+          window._spCajerosSeleccionadosPcs = window._spCajerosSeleccionadosPcs || [];
+          window._spExpandirCajeroPcs = window._spExpandirCajeroPcs || {};
+          const tablaEl = tbody.closest('table');
+          if (tablaEl && !document.getElementById('sp-barra-filtro-pcs')) {
+            const barra = document.createElement('div');
+            barra.id = 'sp-barra-filtro-pcs';
+            barra.style.cssText = 'display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;position:relative;';
+            barra.innerHTML = '<input id="sp-input-buscar-pcs" type="text" placeholder="🔍 Buscar por cajero o terminal (ej: jose, sabri)..." style="flex:1;min-width:210px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;outline:none;">' +
+              '<div id="sp-wrap-multi-pcs" style="position:relative;">' +
+                '<button type="button" id="sp-btn-multi-cajeros-pcs" style="padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;display:flex;align-items:center;gap:8px;">👥 Seleccionar cajeros (Todos) ▾</button>' +
+                '<div id="sp-dropdown-multi-pcs" style="display:none;position:absolute;right:0;top:42px;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.18);min-width:240px;padding:8px;max-height:260px;overflow-y:auto;"></div>' +
+              '</div>' +
+              '<select id="sp-select-periodo-pcs" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:700;background:#fff;color:#0f172a;cursor:pointer;">' +
+                '<option value="dia">Hoy (Dia)</option>' +
+                '<option value="semana">Esta Semana (7 dias)</option>' +
+                '<option value="mes">Este Mes</option><option value="anio">Este Año</option>' +
+              '</select>' +
+              '<button type="button" id="sp-btn-toggle-cerrados-pcs" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:700;background:#fff;color:#0f172a;cursor:pointer;">Ocultar cerrados</button>' +
+              '<button type="button" id="sp-btn-imprimir-pcs" onclick="if(window.spImprimirCentroControlPcs)window.spImprimirCentroControlPcs()" style="padding:9px 14px;border:none;border-radius:8px;background:#10b981;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Imprimir</button><button type="button" id="sp-btn-limpiar-filtro-pcs" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:700;background:#f8fafc;color:#475569;cursor:pointer;">Limpiar</button>';
+            tablaEl.parentNode.insertBefore(barra, tablaEl);
+            const inp = document.getElementById('sp-input-buscar-pcs');
+            const btnMulti = document.getElementById('sp-btn-multi-cajeros-pcs');
+            const dropMulti = document.getElementById('sp-dropdown-multi-pcs');
+            window._spPeriodoPcs = 'dia';
+            const selPer = document.getElementById('sp-select-periodo-pcs');
+            if (selPer) selPer.addEventListener('change', function() {
+              window._spPeriodoPcs = this.value || 'dia';
+              spRefrescarPcsConectadas();
+            });
+            window._spOcultarCerradosPcs = false;
+            const btnToggleCerr = document.getElementById('sp-btn-toggle-cerrados-pcs');
+            if (btnToggleCerr) btnToggleCerr.addEventListener('click', function() {
+              window._spOcultarCerradosPcs = !window._spOcultarCerradosPcs;
+              this.textContent = window._spOcultarCerradosPcs ? 'Mostrar cerrados' : 'Ocultar cerrados';
+              this.style.background = window._spOcultarCerradosPcs ? '#fef3c7' : '#fff';
+              this.style.borderColor = window._spOcultarCerradosPcs ? '#f59e0b' : '#cbd5e1';
+              spRefrescarPcsConectadas();
+            });
+            const btnL = document.getElementById('sp-btn-limpiar-filtro-pcs');
+            if (inp) inp.addEventListener('input', function() { window._spFiltroCajeroPcs = this.value.trim().toLowerCase(); spRefrescarPcsConectadas(); });
+            if (btnMulti && dropMulti) {
+              btnMulti.addEventListener('click', function(e) {
+                e.stopPropagation();
+                dropMulti.style.display = dropMulti.style.display === 'block' ? 'none' : 'block';
+              });
+              dropMulti.addEventListener('click', function(e) { e.stopPropagation(); });
+              document.addEventListener('click', function() { if (dropMulti) dropMulti.style.display = 'none'; });
+            }
+            if (btnL) btnL.addEventListener('click', function() {
+              window._spFiltroCajeroPcs = '';
+              window._spCajerosSeleccionadosPcs = [];
+              if (inp) inp.value = '';
+              if (dropMulti) dropMulti.style.display = 'none';
+              spRefrescarPcsConectadas();
+            });
+          }
+          window.spToggleGrupoTurnoPcs = function(clave) {
+            window._spExpandirCajeroPcs = window._spExpandirCajeroPcs || {};
+            window._spExpandirCajeroPcs[clave] = !window._spExpandirCajeroPcs[clave];
+            spRefrescarPcsConectadas();
+          };
+          window.spToggleSeleccionCajeroPcs = function(nombreLower) {
+            const arr = Array.isArray(window._spCajerosSeleccionadosPcs) ? window._spCajerosSeleccionadosPcs : [];
+            const idx = arr.indexOf(nombreLower);
+            if (idx >= 0) arr.splice(idx, 1); else arr.push(nombreLower);
+            window._spCajerosSeleccionadosPcs = arr;
+            spRefrescarPcsConectadas();
+          };
+
+          const hoyISO2 = typeof spFechaLocalISO === 'function' ? spFechaLocalISO(new Date()) : new Date().toISOString().slice(0, 10);
+          const _perPcs = String(window._spPeriodoPcs || 'dia');
+          const _dHoyPcs = new Date();
+          const _dSemPcs = new Date(_dHoyPcs.getFullYear(), _dHoyPcs.getMonth(), _dHoyPcs.getDate() - 6);
+          const _hoyPcs = typeof spFechaLocalISO === 'function' ? spFechaLocalISO(_dHoyPcs) : _dHoyPcs.toISOString().slice(0, 10);
+          const _semPcs = typeof spFechaLocalISO === 'function' ? spFechaLocalISO(_dSemPcs) : _dSemPcs.toISOString().slice(0, 10);
+          const _mesPcs = _hoyPcs.slice(0, 7);
+          const _anioPcs = _hoyPcs.slice(0, 4);
+          const spEnPeriodoPcs = (isoRaw, objFallback) => {
+            let s = String(isoRaw || '').trim();
+            if (!s && objFallback && typeof objFallback === 'object') {
+              s = String(objFallback.fechaISO || objFallback.cerradoFechaISO || objFallback.fecha || objFallback.horaCierre || objFallback.abiertoEn || '').trim();
+            }
+            let f = '';
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) f = s.slice(0, 10);
+            else {
+              const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+              if (m) f = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+            }
+            if (!f) return true;
+            if (_perPcs === 'anio') return f.startsWith(_anioPcs);
+            if (_perPcs === 'mes') return f.startsWith(_mesPcs);
+            if (_perPcs === 'semana') return f >= _semPcs && f <= _hoyPcs;
+            return f === _hoyPcs;
+          };
+          const ventasHoy2 = ((typeof spGet === 'function' ? spGet(SP_KEYS.VENTAS) : []) || []).filter(v => {
+            if (!v || !spEnPeriodoPcs(v.fechaISO, v)) return false;
+            const neta = typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(v) : v;
+            return String(neta.estado || '').toUpperCase() !== 'DEVUELTA' && Number(neta.total || 0) > 0;
+          });
+                    const cajaObj2 = (typeof spGet === 'function' ? spGet(SP_KEYS.CAJA) : {}) || {};
+          const cajerosConCajaAbiertaArriba = new Set(
+            lista.filter(c => c && c.cajaAbierta).map(c => String(c.cajero || '').trim().toLowerCase())
+          );
+          const turnosAbiertosIds = new Set(
+            [
+              cajaObj2 && cajaObj2.turnoActivo && cajaObj2.turnoActivo.id,
+              cajaObj2 && cajaObj2.turnoActual && cajaObj2.turnoActual.id,
+              cajaObj2 && cajaObj2.turnoId,
+              ...(Array.isArray(cajaObj2.turnos) ? cajaObj2.turnos.filter(t => t && !t.cerrado).map(t => t.id) : [])
+            ].filter(Boolean).map(x => String(x))
+          );
+          const turnoAbiertoActualId = turnosAbiertosIds.size ? Array.from(turnosAbiertosIds)[0] : '';
+          const mapaTurnosCerrados = new Map();
+          (Array.isArray(cajaObj2.turnos) ? cajaObj2.turnos : []).forEach(t => {
+            if (!t || !t.cerrado) return;
+            const f1 = String(t.fechaISO || '').slice(0, 10);
+            const f2 = String(t.cerradoFechaISO || '').slice(0, 10);
+            if (spEnPeriodoPcs(f1, t) || spEnPeriodoPcs(f2, t)) {
+              const idT = String(t.id || ('T-' + Math.random()));
+              mapaTurnosCerrados.set(idT, t);
+            }
+          });
+          (Array.isArray(cajaObj2.cortes) ? cajaObj2.cortes : []).forEach(c => {
+            if (!c) return;
+            const fc = String(c.fechaISO || '').slice(0, 10);
+            const tid = String(c.turnoId || c.id || ('C-' + (c.usuario || c.cajero || 'Cajero') + '-' + fc + '-' + (c.horaCierre || '')));
+            if (spEnPeriodoPcs(fc, c) && !mapaTurnosCerrados.has(tid)) {
+              mapaTurnosCerrados.set(tid, {
+                id: tid,
+                usuario: c.usuario || c.cajero || 'Cajero',
+                fechaISO: fc,
+                cerrado: true,
+                cerradoEn: c.horaCierre ? (fc.split('-').reverse().join('/') + ' ' + c.horaCierre) : (fc.split('-').reverse().join('/')),
+                totalCorteFallback: Number(c.totalVendido || 0),
+                ticketsCorteFallback: Number(c.tickets || 0)
+              });
+            }
+          });
+          ventasHoy2.forEach(v => {
+            if (!v) return;
+            if (v.turnoId && turnosAbiertosIds.has(String(v.turnoId))) return;
+            const fVenta = String(v.fechaISO || '').slice(0, 10) || hoyISO2;
+            const nomV = String(v.cajero || v.usuario || 'Cajero').trim();
+            const lowV = nomV.toLowerCase();
+            if (!v.turnoId && fVenta === hoyISO2 && cajerosConCajaAbiertaArriba.has(lowV)) return;
+            const tidV = String(v.turnoId || ('HIST-' + lowV + '-' + fVenta));
+            if (!v.turnoId) v.turnoId = tidV;
+            if (!mapaTurnosCerrados.has(tidV)) {
+              mapaTurnosCerrados.set(tidV, {
+                id: tidV,
+                usuario: nomV,
+                fechaISO: fVenta,
+                cerrado: true,
+                cerradoEn: 'Fecha ' + fVenta.split('-').reverse().join('/')
+              });
+            }
+          });
+          const cerradosHoy2 = Array.from(mapaTurnosCerrados.values());
+
+          const nombresUnicos = Array.from(new Set([
+            ...lista.map(c => String(c.cajero || '').trim()),
+            ...cerradosHoy2.map(t => String(t.usuario || '').trim())
+          ].filter(Boolean)));
+          const selArr = Array.isArray(window._spCajerosSeleccionadosPcs) ? window._spCajerosSeleccionadosPcs : [];
+          const btnMultiEl = document.getElementById('sp-btn-multi-cajeros-pcs');
+          if (btnMultiEl) {
+            btnMultiEl.textContent = selArr.length
+              ? '👥 Cajeros elegidos (' + selArr.length + ') ▾'
+              : '👥 Seleccionar cajeros (Todos · ' + nombresUnicos.length + ') ▾';
+            btnMultiEl.style.borderColor = selArr.length ? '#2563eb' : '#cbd5e1';
+            btnMultiEl.style.background = selArr.length ? '#eff6ff' : '#fff';
+          }
+          const dropMultiEl = document.getElementById('sp-dropdown-multi-pcs');
+          if (dropMultiEl) {
+            dropMultiEl.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#64748b;padding:4px 8px 6px;border-bottom:1px solid #e2e8f0;margin-bottom:4px;">Tildá uno o varios cajeros:</div>' +
+              nombresUnicos.map(n => {
+                const low = n.toLowerCase();
+                const lowSafe = low.replace(/['"]/g, '');
+                const chk = selArr.includes(low) ? 'checked' : '';
+                const bgRow = selArr.includes(low) ? '#eff6ff' : 'transparent';
+                return '<label style="display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;cursor:pointer;font-size:13.5px;font-weight:600;color:#0f172a;background:' + bgRow + ';">' +
+                  '<input type="checkbox" ' + chk + ' data-cajero="' + lowSafe + '" onchange="spToggleSeleccionCajeroPcs(this.dataset.cajero)" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer;">' +
+                  '<span>👤 ' + n + '</span></label>';
+              }).join('');
+          }
+
+          const filtroTxt = String(window._spFiltroCajeroPcs || '').trim().toLowerCase();
+          const coincideFiltro = (textoCompleto, nombreCajero) => {
+            const txt = String(textoCompleto || '').toLowerCase();
+            const nom = String(nombreCajero || '').trim().toLowerCase();
+            if (filtroTxt && !txt.includes(filtroTxt)) return false;
+            if (selArr.length && !selArr.includes(nom)) return false;
+            return true;
+          };
+
+          if (filtroTxt || selArr.length) {
+            const filasTemp = Array.from(tbody.querySelectorAll('tr'));
+            filasTemp.forEach((tr, idx) => {
+              const cObj = lista[idx];
+              const nomC = cObj ? cObj.cajero : '';
+              if (!coincideFiltro(tr.textContent, nomC)) tr.remove();
+            });
+          }
+
+          const gruposMap = new Map();
+          cerradosHoy2.forEach(t => {
+            const nom = String(t.usuario || t.cajero || 'Cajero').trim();
+            const key = nom.toLowerCase();
+            if (!coincideFiltro(nom, nom)) return;
+            const vt = ventasHoy2.filter(v => String(v.turnoId || '') === String(t.id || ''));
+            const mtVentas = vt.reduce((acc, v) => acc + Number((typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(v) : v).total || 0), 0);
+            const mt = vt.length > 0 ? mtVentas : Number(t.totalCorteFallback || 0);
+            const cnt = vt.length > 0 ? vt.length : Number(t.ticketsCorteFallback || 0);
+            if (!gruposMap.has(key)) gruposMap.set(key, { usuario: nom, key, items: [], totalMonto: 0, totalTickets: 0 });
+            const g = gruposMap.get(key);
+            g.items.push({ t, ventasCount: cnt, monto: mt });
+            g.totalMonto += mt;
+            g.totalTickets += cnt;
+          });
+
+          let htmlCerrados = '';
+          gruposMap.forEach(g => {
+            const keySafe = g.key.replace(/['"]/g, '');
+            const abierto = !!(window._spExpandirCajeroPcs && window._spExpandirCajeroPcs[g.key]);
+            const totalStr = '$ ' + g.totalMonto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (g.items.length > 1) {
+              const flecha = abierto ? '▲ Ocultar turnos' : '▼ Ver ' + g.items.length + ' turnos';
+              htmlCerrados += '<tr data-clave="' + keySafe + '" onclick="spToggleGrupoTurnoPcs(this.dataset.clave)" style="border-bottom:1px solid #cbd5e1;background:#f1f5f9;cursor:pointer;">' +
+                '<td style="padding:12px 14px;"><div style="font-size:14px;font-weight:800;color:#1e293b;">Turnos cerrados acumulados <span style="background:#0f172a;color:#fff;padding:2px 8px;border-radius:999px;font-weight:800;font-size:11.5px;margin-left:6px;">x' + g.items.length + '</span></div><div style="font-size:11.5px;color:#475569;margin-top:2px;">Tocá para desplegar cada turno individual</div></td>' +
+                '<td style="padding:12px 14px;font-family:monospace;font-size:13px;color:#64748b;">—</td>' +
+                '<td style="padding:12px 14px;"><div style="font-weight:800;color:#0f172a;font-size:14.5px;">👤 ' + g.usuario + ' <span style="background:#dbeafe;color:#1d4ed8;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:800;">x' + g.items.length + '</span></div><span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11.5px;display:inline-block;margin-top:4px;">🔒 ' + g.items.length + ' Turnos Cerrados</span></td>' +
+                '<td style="padding:12px 14px;"><div style="font-weight:800;color:#0f766e;font-size:15.5px;">' + totalStr + '</div><div style="font-size:12px;color:#475569;margin-top:2px;">' + g.totalTickets + ' ticket(s) en total</div></td>' +
+                '<td style="padding:12px 14px;"><span style="background:#e2e8f0;color:#334155;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px;display:inline-block;">📦 Empaquetado x' + g.items.length + '</span></td>' +
+                '<td style="padding:12px 14px;text-align:right;"><span style="background:#fff;border:1px solid #cbd5e1;color:#0f172a;padding:5px 10px;border-radius:7px;font-size:12px;font-weight:700;">' + flecha + '</span></td>' +
+                '</tr>';
+              if (abierto) {
+                htmlCerrados += g.items.map((it, idx) => {
+                  const mtStr = '$ ' + it.monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                  const hc = it.t.cerradoEn ? String(it.t.cerradoEn) : 'Cerrado hoy';
+                  return '<tr style="border-bottom:1px solid #e2e8f0;background:#ffffff;">' +
+                    '<td style="padding:10px 14px 10px 28px;"><div style="font-size:13px;font-weight:700;color:#64748b;">↳ Turno #' + (idx + 1) + ' de ' + g.usuario + '</div><div style="font-size:11px;color:#94a3b8;">ID: ' + (it.t.id || '-') + '</div></td>' +
+                    '<td style="padding:10px 14px;color:#94a3b8;font-size:12.5px;">—</td>' +
+                    '<td style="padding:10px 14px;font-size:13.5px;color:#334155;">👤 ' + g.usuario + ' · <span style="color:#92400e;font-weight:700;font-size:11.5px;">Cerrado</span></td>' +
+                    '<td style="padding:10px 14px;"><div style="font-weight:700;color:#059669;font-size:14px;">' + mtStr + '</div><div style="font-size:11.5px;color:#64748b;">' + it.ventasCount + ' ticket(s)</div></td>' +
+                    '<td style="padding:10px 14px;font-size:12px;color:#64748b;">' + hc + '</td>' +
+                    '<td style="padding:10px 14px;text-align:right;font-size:12px;color:#94a3b8;">Detalle</td>' +
+                    '</tr>';
+                }).join('');
+              }
+            } else {
+              const it = g.items[0];
+              const mtStr = '$ ' + it.monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+              const hc = it.t.cerradoEn ? String(it.t.cerradoEn) : 'Cerrado hoy';
+              htmlCerrados += '<tr style="border-bottom:1px solid #e2e8f0;background:#f8fafc;">' +
+                '<td style="padding:12px 14px;"><div style="font-size:14px;font-weight:700;color:#475569;">Turno anterior del día <span style="background:#e2e8f0;color:#334155;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11px;margin-left:6px;">TURNO CERRADO</span></div><div style="font-size:11.5px;color:#64748b;margin-top:2px;">ID Turno: ' + (it.t.id || '-') + '</div></td>' +
+                '<td style="padding:12px 14px;font-family:monospace;font-size:13px;color:#64748b;">—</td>' +
+                '<td style="padding:12px 14px;"><div style="font-weight:700;color:#1e293b;font-size:14px;">👤 ' + g.usuario + '</div><span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:6px;font-weight:700;font-size:11.5px;display:inline-block;margin-top:4px;">🔒 Turno Cerrado</span></td>' +
+                '<td style="padding:12px 14px;"><div style="font-weight:800;color:#0f766e;font-size:15px;">' + mtStr + '</div><div style="font-size:12px;color:#64748b;margin-top:2px;">' + it.ventasCount + ' ticket(s) en el turno</div></td>' +
+                '<td style="padding:12px 14px;"><span style="background:#f1f5f9;color:#475569;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px;display:inline-block;">📋 Finalizado</span><div style="font-size:11.5px;color:#64748b;margin-top:3px;">' + hc + '</div></td>' +
+                '<td style="padding:12px 14px;text-align:right;color:#64748b;font-size:12.5px;font-weight:600;">Corte registrado</td>' +
+                '</tr>';
+            }
+          });
+          if (htmlCerrados && !window._spOcultarCerradosPcs) tbody.innerHTML += htmlCerrados;
+          if (!tbody.querySelector('tr')) {
+            tbody.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center;color:#64748b;font-size:14px;">No se encontraron cajeros o turnos con ese filtro.</td></tr>';
+          }
+          try {
+            const idsTurnosAbiertos = new Set(
+              lista.filter(c => c && c.cajaAbierta).map(c => String(c.cajero || '').trim().toLowerCase())
+            );
+            let sumaCerradosTickets = 0;
+            let sumaCerradosMonto = 0;
+            gruposMap.forEach(g => {
+              sumaCerradosTickets += Number(g.totalTickets || 0);
+              sumaCerradosMonto += Number(g.totalMonto || 0);
+            });
+            let sumaAbiertosTickets = 0;
+            let sumaAbiertosMonto = 0;
+            lista.forEach(c => { if (c && !c.cajaAbierta) { c.ticketsHoy = 0; c.totalHoy = 0; }
+              const nomC = String(c.cajero || '').trim();
+              if (!coincideFiltro(nomC + ' ' + (c.hostname || ''), nomC)) return;
+              sumaAbiertosTickets += Number(c.ticketsHoy || 0);
+              sumaAbiertosMonto += Number(c.totalHoy || 0);
+            });
+            const ventasFiltradasKpi = ventasHoy2.filter(v => {
+              const nomV = String(v.cajero || v.usuario || 'Cajero').trim();
+              return coincideFiltro(nomV, nomV);
+            });
+            const totalGlobalTickets = ventasFiltradasKpi.length;
+            const totalGlobalMonto = ventasFiltradasKpi.reduce((acc, v) => acc + Number((typeof spVentaNetaCalculadaParaCorte === 'function' ? spVentaNetaCalculadaParaCorte(v) : v).total || 0), 0);
+            if (kpiTickets) kpiTickets.textContent = String(totalGlobalTickets);
+            if (kpiTotal) kpiTotal.textContent = '$ ' + totalGlobalMonto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          } catch (_) {}
+        } catch (_) {}
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center;color:#dc2626;font-size:14.5px;">Error al consultar equipos conectados.</td></tr>';
+      }
+    }
+
+    async function spDesconectarPcWifi(clientId, ip, hostname) {
+      if (!confirm(`¿Desconectar y bloquear el acceso de "${hostname || ip}" de la red Wi-Fi Local?`)) return;
+      await fetch('http://127.0.0.1:3000/api/wifi/desconectar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId, ip })
+      });
+      spRefrescarPcsConectadas();
+    }
+
+    async function spPermitirPcWifi(clientId, ip) {
+      await fetch('http://127.0.0.1:3000/api/wifi/permitir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId, ip })
+      });
+      spRefrescarPcsConectadas();
+    }
+
+    async function spLimpiarPcsInactivas() {
+      await fetch('http://127.0.0.1:3000/api/wifi/limpiar', { method: 'POST' });
+      spRefrescarPcsConectadas();
+    }
+
+    setInterval(spEnviarHeartbeatWifiLocal, 6000);
+    setTimeout(spEnviarHeartbeatWifiLocal, 1200);
+
+
+
+
+    const SP_OFFLINE_USUARIOS_KEY = 'sp_usuarios_pendientes_offline_v1';
+    function spObtenerUsuariosOffline() {
+      try { const a = JSON.parse(localStorage.getItem(SP_OFFLINE_USUARIOS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+    }
+    function spEncolarUsuarioOffline(u) {
+      if (!u || !u.usuario) return;
+      const lista = spObtenerUsuariosOffline().filter(x => String(x?.usuario || '').toLowerCase() !== String(u.usuario).toLowerCase());
+      lista.push(JSON.parse(JSON.stringify(u)));
+      try { localStorage.setItem(SP_OFFLINE_USUARIOS_KEY, JSON.stringify(lista)); } catch (_) {}
+    }
+    function spLimpiarUsuariosOffline() {
+      try { localStorage.removeItem(SP_OFFLINE_USUARIOS_KEY); } catch (_) {}
+    }
+    let _spSyncUsrEnCurso = false;
+    async function spSyncSincronizarUsuariosPendientes(baseUrl) {
+      if (_spSyncUsrEnCurso) return;
+      const pend = spObtenerUsuariosOffline();
+      if (!pend.length) return;
+      _spSyncUsrEnCurso = true;
+      try {
+        const remoto = await spSyncLeerRemoto();
+        if (remoto && remoto.payload) {
+          const listaRem = Array.isArray(remoto.payload[SP_KEYS.USUARIOS]) ? remoto.payload[SP_KEYS.USUARIOS].slice() : [];
+          pend.forEach(pu => {
+            const idx = listaRem.findIndex(x => x && String(x.usuario || '').toLowerCase() === String(pu.usuario).toLowerCase());
+            if (idx >= 0) listaRem[idx] = { ...listaRem[idx], ...pu };
+            else listaRem.push(pu);
+          });
+          const payloadNuevo = { ...remoto.payload, [SP_KEYS.USUARIOS]: listaRem };
+          const guardado = await spSyncGuardarRemoto(payloadNuevo, true);
+          if (guardado) {
+            spSyncAplicar(guardado);
+            spLimpiarUsuariosOffline();
+            const base = String(baseUrl || localStorage.getItem('sp_wifi_local_ip') || localStorage.getItem('sp_sync_wifi_url') || '').trim().replace(/\/+$/, '');
+            if (base) {
+              fetch(base + '/api/sync/admin-config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usuarios: listaRem })
+              }).catch(() => {});
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Usuarios pendientes de sincronizar:', e);
+      } finally {
+        _spSyncUsrEnCurso = false;
+      }
+    }
+
+    window.spImprimirCentroControlPcs = function() {
+      const modal = document.getElementById('modal-pcs-conectadas');
+      if (!modal) return;
+      const periodoTxt = ({ dia: 'Hoy (Dia)', semana: 'Esta Semana (7 dias)', mes: 'Este Mes', anio: 'Este Año' })[window._spPeriodoPcs || 'dia'] || 'Hoy';
+      const kpis = Array.from(modal.querySelectorAll('div')).filter(d => d.children.length === 2 && /PCS EN|CAJAS ABIERTAS|TICKETS|VENDIDO/i.test(d.textContent));
+      const tabla = modal.querySelector('table');
+      const tablaClon = tabla ? tabla.cloneNode(true) : null;
+      if (tablaClon) {
+        tablaClon.querySelectorAll('tr').forEach(tr => {
+          if (tr.lastElementChild) tr.lastElementChild.remove();
+        });
+      }
+      const w = window.open('', '_blank', 'width=920,height=700');
+      if (!w) return;
+      w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Reporte Centro de Control de PCs</title><style>' +
+        'body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}' +
+        'h2{margin:0 0 4px 0;font-size:20px} .sub{color:#475569;font-size:13px;margin-bottom:16px}' +
+        '.kpis{display:flex;gap:12px;margin-bottom:18px} .kpi{flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:10px}' +
+        '.kpi small{display:block;font-size:11px;color:#64748b;font-weight:700} .kpi strong{font-size:18px}' +
+        'table{width:100%;border-collapse:collapse;font-size:13px} th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}' +
+        'th{background:#f1f5f9;font-size:11px;text-transform:uppercase}' +
+        '@media print{@page{margin:12mm}}' +
+      '</style></head><body>' +
+      '<h2>Centro de Control de PCs Conectadas - Sistemas Pala</h2>' +
+      '<div class="sub">Periodo: <strong>' + periodoTxt + '</strong> &middot; Impreso: ' + new Date().toLocaleString('es-AR') + '</div>' +
+      '<div class="kpis">' + kpis.slice(0, 4).map(k => '<div class="kpi"><small>' + k.children[0].textContent + '</small><strong>' + k.children[1].textContent + '</strong></div>').join('') + '</div>' +
+      (tablaClon ? tablaClon.outerHTML : '') +
+      '<script>window.onload=function(){window.print();};<\/script></body></html>');
+      w.document.close();
+    };
+
+
+
+
+
+    (function spAutoContrastePanelCaja() {
+      function esTemaOscuroReal() {
+        // 1. Verificar boton inferior de tema ("Oscuro" vs "Claro")
+        const btns = Array.from(document.querySelectorAll('button, span, div'));
+        const btnTema = btns.find(el => el.children.length === 0 && /^\s*(🌙\s*)?Oscuro\s*$/i.test(el.textContent || ''));
+        if (btnTema && btnTema.offsetParent !== null) return true;
+        const btnClaro = btns.find(el => el.children.length === 0 && /^\s*(☀️?\s*)?Claro\s*$/i.test(el.textContent || ''));
+        if (btnClaro && btnClaro.offsetParent !== null) return false;
+
+        // 2. Verificar clases o atributos en html/body/#app
+        const cls = (document.documentElement.className + ' ' + document.body.className + ' ' + (document.getElementById('app')?.className || '')).toLowerCase();
+        if (/dark|oscuro|nocturno/.test(cls)) return true;
+
+        // 3. Medir luminancia del primer contenedor con fondo opaco
+        for (const el of [document.body, document.documentElement, document.getElementById('app'), document.querySelector('.main-content')]) {
+          if (!el) continue;
+          const m = (getComputedStyle(el).backgroundColor || '').match(/\d+/g);
+          if (m && m.length >= 3 && !(m.length >= 4 && Number(m[3]) === 0)) {
+            const lum = (Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000;
+            return lum < 128;
+          }
+        }
+        return false;
+      }
+
+      function esColorOscuro(rgbStr) {
+        const m = String(rgbStr || '').match(/\d+/g);
+        if (!m || m.length < 3) return false;
+        if (m.length >= 4 && Number(m[3]) === 0) return false;
+        const lum = (Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000;
+        return lum < 130;
+      }
+
+      function esFondoClaro(rgbStr) {
+        const m = String(rgbStr || '').match(/\d+/g);
+        if (!m || m.length < 3) return false;
+        if (m.length >= 4 && Number(m[3]) === 0) return false;
+        const lum = (Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000;
+        return lum > 175;
+      }
+
+      function aplicarContrasteCaja() {
+        const candidatos = Array.from(document.querySelectorAll('div, section, aside')).filter(el => {
+          const txt = el.textContent || '';
+          return txt.includes('ARQUEO Y DESGLOSE DEL TURNO') && txt.includes('EFECTIVO ESPERADO') && el.offsetWidth > 220 && el.offsetWidth < 680;
+        });
+        const panelDer = candidatos.sort((a, b) => a.offsetWidth - b.offsetWidth)[0];
+        if (!panelDer) return;
+
+        const oscuro = esTemaOscuroReal(); document.body.classList.toggle('sp-caja-dark-active', !!oscuro);
+
+        panelDer.querySelectorAll('*').forEach(el => {
+          if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.classList.contains('sp-arq-celeste') || el.classList.contains('sp-arq-status')) return;
+          const cs = getComputedStyle(el);
+          if (oscuro) {
+            if (esFondoClaro(cs.backgroundColor)) {
+              if (!('spOrigBg' in el.dataset)) el.dataset.spOrigBg = el.style.backgroundColor || '';
+              el.style.setProperty('background-color', '#132038', 'important');
+              el.style.setProperty('border-color', '#263959', 'important');
+            }
+            if (esColorOscuro(cs.color)) {
+              if (!('spOrigColor' in el.dataset)) el.dataset.spOrigColor = el.style.color || '';
+              const esBold = Number(cs.fontWeight) >= 600 || el.tagName === 'STRONG' || el.tagName === 'B';
+              el.style.setProperty('color', esBold ? '#f8fafc' : '#cbd5e1', 'important');
+            }
+          } else {
+            if ('spOrigBg' in el.dataset) {
+              el.style.backgroundColor = el.dataset.spOrigBg;
+              delete el.dataset.spOrigBg;
+            }
+            if ('spOrigColor' in el.dataset) {
+              el.style.color = el.dataset.spOrigColor;
+              delete el.dataset.spOrigColor;
+            }
+          }
+        });
+      }
+
+      (function inyectarCssInstantaneoArqueo() {
+        if (document.getElementById('sp-arq-dark-instant-css')) return;
+        const st = document.createElement('style');
+        st.id = 'sp-arq-dark-instant-css';
+        st.textContent = `
+          #sp-arqueo-visual-pro, #sp-arqueo-visual-pro * { transition: none !important; animation: none !important; }
+          body.dark-theme #sp-arqueo-visual-pro,
+          body.dark #sp-arqueo-visual-pro,
+          [data-theme="dark"] #sp-arqueo-visual-pro {
+            background-color: #0b1220 !important;
+            border-color: #1e293b !important;
+            color: #f8fafc !important;
+          }
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-header h3,
+          body.dark #sp-arqueo-visual-pro .sp-arq-header h3,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-header h3,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-row strong,
+          body.dark #sp-arqueo-visual-pro .sp-arq-row strong,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-row strong,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-section-title,
+          body.dark #sp-arqueo-visual-pro .sp-arq-section-title,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-section-title,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-method-box strong,
+          body.dark #sp-arqueo-visual-pro .sp-arq-method-box strong,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-method-box strong,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-meta strong,
+          body.dark #sp-arqueo-visual-pro .sp-arq-meta strong,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-meta strong {
+            color: #f8fafc !important;
+          }
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-row span,
+          body.dark #sp-arqueo-visual-pro .sp-arq-row span,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-row span,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-method-box span,
+          body.dark #sp-arqueo-visual-pro .sp-arq-method-box span,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-method-box span,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-meta,
+          body.dark #sp-arqueo-visual-pro .sp-arq-meta,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-meta {
+            color: #cbd5e1 !important;
+          }
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-method-box,
+          body.dark #sp-arqueo-visual-pro .sp-arq-method-box,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-method-box,
+          body.dark-theme #sp-arqueo-visual-pro .sp-arq-group,
+          body.dark #sp-arqueo-visual-pro .sp-arq-group,
+          [data-theme="dark"] #sp-arqueo-visual-pro .sp-arq-group {
+            background-color: #132038 !important;
+            border-color: #263959 !important;
+          }
+        `;
+        document.head.appendChild(st);
+      })();
+      document.body.classList.toggle('sp-caja-dark-active', !!esTemaOscuroReal());
+      aplicarContrasteCaja();
+      setInterval(aplicarContrasteCaja, 350);
+      document.addEventListener('click', () => {
+        aplicarContrasteCaja();
+        setTimeout(aplicarContrasteCaja, 30);
+      });
+    })();
+
+
+
+
+
+
+
+
+    (function spSelectorMedioEnModalMovCaja() {
+      function montarEnOverlay() {
+        const overlay = document.getElementById('sp-mov-caja-overlay');
+        const titulo = document.getElementById('sp-mov-caja-titulo');
+        const montoInput = document.getElementById('sp-mov-caja-monto');
+        if (!overlay || !titulo || !montoInput) return;
+
+        if (!overlay.dataset.spMedioListo) {
+          overlay.dataset.spMedioListo = '1';
+          const wrap = document.createElement('div');
+          wrap.id = 'sp-mov-caja-medio-wrap';
+          wrap.style.cssText = 'margin:10px 0 12px;display:flex;flex-direction:column;gap:6px;';
+          wrap.innerHTML = `
+            <div style="font-size:11.5px;font-weight:800;letter-spacing:.05em;opacity:.8;">MEDIO DEL MOVIMIENTO (← / →)</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
+              <button type="button" id="sp-mov-btn-ef" style="padding:10px 12px;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:all .15s;">
+                <span>💵</span><span>Efectivo</span>
+              </button>
+              <button type="button" id="sp-mov-btn-tr" style="padding:10px 12px;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:all .15s;">
+                <span>📲</span><span>Transferencia</span>
+              </button>
+            </div>
+          `;
+          const bloqueMonto = montoInput.closest('div') || montoInput.parentElement;
+          if (bloqueMonto && bloqueMonto.parentElement) {
+            bloqueMonto.parentElement.insertBefore(wrap, bloqueMonto);
+          }
+
+          const btnEf = document.getElementById('sp-mov-btn-ef');
+          const btnTr = document.getElementById('sp-mov-btn-tr');
+
+          window.spSetMedioMovimientoCaja = function(medio) {
+            overlay.dataset.spMedioSeleccionado = medio;
+            const esEnt = overlay.classList.contains('sp-mov-caja-entrada');
+            if (medio === 'transferencia') {
+              titulo.textContent = esEnt ? 'Registrar Entrada por Transferencia' : 'Registrar Salida por Transferencia';
+              btnTr.style.border = '2px solid #0284c7';
+              btnTr.style.background = 'rgba(14,116,144,0.28)';
+              btnTr.style.color = '#38bdf8';
+              btnEf.style.border = '1.5px solid rgba(148,163,184,0.35)';
+              btnEf.style.background = 'rgba(15,23,42,0.45)';
+              btnEf.style.color = '#94a3b8';
+            } else {
+              titulo.textContent = esEnt ? 'Registrar Entrada de Efectivo' : 'Registrar Salida de Efectivo';
+              btnEf.style.border = '2px solid #10b981';
+              btnEf.style.background = 'rgba(16,185,129,0.22)';
+              btnEf.style.color = '#34d399';
+              btnTr.style.border = '1.5px solid rgba(148,163,184,0.35)';
+              btnTr.style.background = 'rgba(15,23,42,0.45)';
+              btnTr.style.color = '#94a3b8';
+            }
+          };
+
+          btnEf.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); window.spSetMedioMovimientoCaja('efectivo'); montoInput.focus(); });
+          btnTr.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); window.spSetMedioMovimientoCaja('transferencia'); montoInput.focus(); });
+
+          overlay.addEventListener('keydown', (ev) => {
+            if (ev.key === 'ArrowRight' && (!montoInput.value || montoInput.value === '0' || montoInput.value === '0.00')) {
+              window.spSetMedioMovimientoCaja('transferencia');
+            } else if (ev.key === 'ArrowLeft' && (!montoInput.value || montoInput.value === '0' || montoInput.value === '0.00')) {
+              window.spSetMedioMovimientoCaja('efectivo');
+            }
+          });
+        }
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'F7' || e.key === 'F8') {
+          setTimeout(() => {
+            montarEnOverlay();
+            if (window.spSetMedioMovimientoCaja) window.spSetMedioMovimientoCaja('efectivo');
+          }, 25);
+        }
+      });
+      setInterval(montarEnOverlay, 500);
+    })();
+
+
+
+
+    (function spAgregarCampoFondoTransferenciaLogin() {
+      function esTarjetaLoginClara(tarjeta) {
+        if (!tarjeta) return true;
+        const m = (getComputedStyle(tarjeta).backgroundColor || '').match(/\d+/g);
+        if (m && m.length >= 3 && !(m.length >= 4 && Number(m[3]) === 0)) {
+          const lum = (Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000;
+          return lum > 140;
+        }
+        return !document.body.classList.contains('dark-mode');
+      }
+
+      function montarCampo() {
+        const inputEf = document.getElementById('login-fondo');
+        if (!inputEf) return;
+
+        const tarjeta = inputEf.closest('.modal') || document.getElementById('pantalla-login');
+        const clara = esTarjetaLoginClara(tarjeta);
+        const colorLabel = clara ? '#0f172a' : '#e2e8f0';
+
+        // Asegurar buen contraste en todos los labels del login (incluyendo Usuario y Contraseña)
+        if (tarjeta) {
+          tarjeta.querySelectorAll('label').forEach(lb => {
+            lb.style.setProperty('color', colorLabel, 'important');
+            lb.style.setProperty('font-weight', '800', 'important');
+          });
+        }
+
+        if (document.getElementById('login-fondo-digital')) return;
+
+        const grupoEf = inputEf.parentElement;
+        if (!grupoEf || !grupoEf.parentElement) return;
+
+        const labelEf = grupoEf.querySelector('label') || document.querySelector('label[for="login-fondo"]');
+        if (labelEf) {
+          labelEf.textContent = '💵 Fondo inicial efectivo ($):';
+          labelEf.style.cssText = `display:block;font-size:13px;font-weight:700;color:${colorLabel} !important;margin-bottom:4px;`;
+        }
+
+        const grid = document.createElement('div');
+        grid.id = 'sp-login-fondos-grid';
+        grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;';
+
+        const colEf = document.createElement('div');
+        colEf.style.cssText = 'display:flex;flex-direction:column;min-width:0;';
+        if (labelEf && labelEf.parentElement === grupoEf) colEf.appendChild(labelEf);
+        inputEf.style.width = '100%';
+        inputEf.style.boxSizing = 'border-box';
+        colEf.appendChild(inputEf);
+
+        const colDig = document.createElement('div');
+        colDig.style.cssText = 'display:flex;flex-direction:column;min-width:0;';
+
+        const labelDig = document.createElement('label');
+        labelDig.setAttribute('for', 'login-fondo-digital');
+        labelDig.textContent = '📲 Fondo inicial transf. ($):';
+        labelDig.style.cssText = `display:block;font-size:13px;font-weight:700;color:${colorLabel} !important;margin-bottom:4px;`;
+
+        const inputDig = inputEf.cloneNode(false);
+        inputDig.id = 'login-fondo-digital';
+        inputDig.name = 'login-fondo-digital';
+        inputDig.placeholder = '0';
+        inputDig.style.width = '100%';
+        inputDig.style.boxSizing = 'border-box';
+
+        const sugEf = Number(localStorage.getItem('sp_fondo_proximo_turno_efectivo') || 0);
+        const sugDig = Number(localStorage.getItem('sp_fondo_proximo_turno_digital') || 0);
+        inputEf.value = sugEf > 0 ? String(sugEf) : '0';
+        inputDig.value = sugDig > 0 ? String(sugDig) : '0';
+
+        colDig.appendChild(labelDig);
+        colDig.appendChild(inputDig);
+
+        grid.appendChild(colEf);
+        grid.appendChild(colDig);
+
+        grupoEf.parentElement.insertBefore(grid, grupoEf);
+        grupoEf.remove();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', montarCampo);
+      } else {
+        montarCampo();
+      }
+      setInterval(montarCampo, 400);
+    })();
+
+
+
+
+
+
+    (function spFixLoginTodoBlanco() {
+      let _ultimoTemaLogin = '';
+      function estilizarLoginClaro() {
+        const login = document.getElementById('pantalla-login');
+        if (!login) return;
+        const tarjeta = login.querySelector('.modal') || login;
+        const m = (getComputedStyle(tarjeta).backgroundColor || '').match(/\d+/g);
+        const esClaro = (m && m.length >= 3 && !(m.length >= 4 && Number(m[3]) === 0))
+          ? ((Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000 > 140)
+          : !document.body.classList.contains('dark-mode');
+        const firma = esClaro ? 'claro' : 'oscuro';
+        const colorLbl = esClaro ? '#0f172a' : '#f1f5f9';
+
+        login.querySelectorAll('label').forEach(lb => {
+          if (lb.dataset.spLblTema !== firma) {
+            lb.style.setProperty('color', colorLbl, 'important');
+            lb.style.setProperty('font-weight', '800', 'important');
+            lb.dataset.spLblTema = firma;
+          }
+        });
+        const bgInp = esClaro ? '#ffffff' : '#1e293b';
+        const txtInp = esClaro ? '#0f172a' : '#f8fafc';
+        const bdInp = esClaro ? '#cbd5e1' : '#475569';
+        const eyeCol = esClaro ? '#334155' : '#cbd5e1';
+
+        login.querySelectorAll('input, select').forEach(el => {
+          if (el.dataset.spInpTema !== firma) {
+            el.style.setProperty('background', bgInp, 'important');
+            el.style.setProperty('background-color', bgInp, 'important');
+            el.style.setProperty('color', txtInp, 'important');
+            el.style.setProperty('-webkit-text-fill-color', txtInp, 'important');
+            el.style.setProperty('border', `1.5px solid ${bdInp}`, 'important');
+            el.style.setProperty('caret-color', txtInp, 'important');
+            el.dataset.spInpTema = firma;
+          }
+        });
+
+        const inpClave = document.getElementById('login-clave');
+        const btnEye = document.getElementById('toggleLoginPassBtn');
+        if (inpClave && inpClave.parentElement && inpClave.parentElement !== login) {
+          const wrap = inpClave.parentElement;
+          if (wrap.dataset.spWrapTema !== firma) {
+            wrap.style.setProperty('background', bgInp, 'important');
+            wrap.style.setProperty('background-color', bgInp, 'important');
+            wrap.style.setProperty('border', `1.5px solid ${bdInp}`, 'important');
+            wrap.style.setProperty('border-radius', '8px', 'important');
+            inpClave.style.setProperty('border', 'none', 'important');
+            inpClave.style.setProperty('box-shadow', 'none', 'important');
+            wrap.dataset.spWrapTema = firma;
+          }
+        }
+        if (btnEye && btnEye.dataset.spEyeTema !== firma) {
+          btnEye.style.setProperty('background', 'transparent', 'important');
+          btnEye.style.setProperty('background-color', 'transparent', 'important');
+          btnEye.style.setProperty('color', eyeCol, 'important');
+          btnEye.style.setProperty('border', 'none', 'important');
+          btnEye.style.setProperty('box-shadow', 'none', 'important');
+          btnEye.dataset.spEyeTema = firma;
+        }
+      }
+
+      if (typeof window.spToggleLoginPassword === 'function' && !window.spToggleLoginPassword._spWrapped) {
+        const orig = window.spToggleLoginPassword;
+        window.spToggleLoginPassword = function () {
+          const r = orig.apply(this, arguments);
+          estilizarLoginClaro();
+          return r;
+        };
+        window.spToggleLoginPassword._spWrapped = true;
+      }
+
+      estilizarLoginClaro();
+      setInterval(estilizarLoginClaro, 250);
+    })();
+
+
+    (function spEngancharModalVentaCompletadaGlobal() {
+      if (window.__spHookVentaCompletadaOk) return;
+      window.__spHookVentaCompletadaOk = true;
+
+      const origGuardarResumen = window.spGuardarResumenVentaPrevia;
+      if (typeof origGuardarResumen === 'function') {
+        window.spGuardarResumenVentaPrevia = function(venta, items, desglose) {
+          const r = origGuardarResumen.apply(this, arguments);
+          if (venta && typeof window.spMostrarModalVentaCompletada === 'function') {
+            setTimeout(() => {
+              // No superponer si se abrio comprobante fiscal ARCA
+              if (!document.getElementById('sp-arca-overlay')?.classList.contains('abierto')) {
+                window.spMostrarModalVentaCompletada(venta);
+              }
+            }, 60);
+          }
+          return r;
+        };
+      }
+    })();
+
+
+
+
+
+
+
+
+
+
+
+
+    window.spMostrarModalVentaCompletada = function(venta) {
+      if (venta && venta.id && window.__spVcUltimoId === String(venta.id) && (Date.now() - (window.__spVcUltimaVez || 0)) < 1500) return;
+      if (venta && venta.id) { window.__spVcUltimoId = String(venta.id); window.__spVcUltimaVez = Date.now(); }
+      if (typeof spTienePermiso === 'function' && spTienePermiso('ocultarVentaCompletada', false)) {
+        const inpCod = document.getElementById('input-codigo');
+        if (inpCod) setTimeout(() => { try { inpCod.focus(); } catch (_) {} }, 30);
+        return;
+      }
+      try {
+        const usrActual = typeof spObtenerUsuarioActual === 'function'
+          ? spObtenerUsuarioActual()
+          : (typeof spCajeroActual !== 'undefined' && typeof spGet === 'function' && typeof SP_KEYS !== 'undefined'
+              ? (spGet(SP_KEYS.USUARIOS) || []).find(u => String(u.usuario || u.nombre || '').toLowerCase() === String(spCajeroActual || '').toLowerCase())
+              : null);
+        if (usrActual && usrActual.permisos && usrActual.permisos.permOcultarVentaCompletada) {
+          const inpCod = document.getElementById('input-codigo');
+          if (inpCod) setTimeout(() => { try { inpCod.focus(); } catch (_) {} }, 30);
+          return;
+        }
+      } catch (_) {}
+      if (!venta || typeof venta !== 'object') return;
+      const prev = document.getElementById('sp-modal-venta-completada');
+      if (prev) prev.remove();
+
+      const oldStyle = document.getElementById('sp-vc-anim-style');
+      if (oldStyle) oldStyle.remove();
+
+      const st = document.createElement('style');
+      st.id = 'sp-vc-anim-style';
+      st.textContent = `
+        @keyframes spVcFadeBg {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes spVcZoomCard {
+          0%   { opacity: 0; transform: scale(1.24); }
+          62%  { opacity: 1; transform: scale(0.985); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes spVcPopCheck {
+          0%   { transform: scale(0.25) rotate(-18deg); opacity: 0; }
+          68%  { transform: scale(1.16) rotate(4deg); opacity: 1; }
+          100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        @keyframes spVcUltraSoftGlow {
+          0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.96); }
+          50%      { opacity: 0.85; transform: translate(-50%, -50%) scale(1.06); }
+        }
+        #sp-modal-venta-completada {
+          animation: spVcFadeBg 0.18s ease-out forwards;
+        }
+        #sp-modal-venta-completada .sp-vc-card {
+          animation: spVcZoomCard 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          transform-origin: center center;
+        }
+        #sp-modal-venta-completada .sp-vc-check {
+          animation: spVcPopCheck 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+        }
+        #sp-modal-venta-completada .sp-vc-soft-mist {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: 780px;
+          height: 640px;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(34, 197, 94, 0.42) 0%, rgba(16, 185, 129, 0.18) 42%, rgba(2, 6, 23, 0) 72%);
+          filter: blur(95px);
+          pointer-events: none;
+          z-index: 0;
+          animation: spVcUltraSoftGlow 4.2s ease-in-out infinite;
+        }
+      `;
+      document.head.appendChild(st);
+
+      const total = Number(venta.total || 0);
+      const cambio = Number(venta.cambio || 0);
+      const metodo = String(venta.formaPago || 'EFECTIVO').toUpperCase();
+
+      let telCliente = '';
+      if (venta.clienteId != null && typeof spGet === 'function' && typeof SP_KEYS !== 'undefined') {
+        const cli = (spGet(SP_KEYS.CLIENTES) || []).find(c => String(c.id) === String(venta.clienteId));
+        if (cli && cli.tel) telCliente = String(cli.tel).replace(/[^\d+]/g, '');
+      }
+
+      const overlay = document.createElement('div');
+      overlay.id = 'sp-modal-venta-completada';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:rgba(2,6,23,0.78);display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;';
+
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+      overlay.innerHTML = `
+        <div class="sp-vc-soft-mist"></div>
+        <canvas id="sp-vc-fireworks" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;transition:opacity 0.32s ease-out, filter 0.32s ease-out;"></canvas>
+        <div class="sp-vc-card" style="position:relative;z-index:2;width:min(430px,95vw);background:linear-gradient(180deg, #10202e 0%, #09131d 100%);color:#f8fafc;border:2px solid #22c55e;border-radius:18px;padding:24px 22px 18px;box-shadow:0 28px 70px rgba(0,0,0,0.78), 0 0 46px rgba(34,197,94,0.34), inset 0 1px 0 rgba(134,239,172,0.16);text-align:center;font-family:inherit;">
+          <div class="sp-vc-check" style="width:54px;height:54px;margin:0 auto 12px;border-radius:50%;background:linear-gradient(135deg, #4ade80, #16a34a);color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;box-shadow:0 8px 24px rgba(34,197,94,0.55);">✓</div>
+          <h2 style="margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:.03em;color:#ffffff;">¡VENTA COMPLETADA!</h2>
+          <p style="margin:0 0 16px;font-size:12.5px;color:#a7f3d0;">La operación se realizó correctamente</p>
+
+          <div style="background:rgba(15,23,42,0.78);border:1px solid rgba(74,222,128,0.28);border-radius:12px;padding:14px 16px;margin-bottom:14px;">
+            <div style="font-size:10.5px;font-weight:800;letter-spacing:.08em;color:#86efac;margin-bottom:4px;">TOTAL DE LA VENTA</div>
+            <div style="font-size:30px;font-weight:900;color:#ffffff;margin-bottom:12px;">$ ${formatearMoneda(total)}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.15);margin-bottom:5px;">
+              <span style="color:#94a3b8;">Método de pago</span>
+              <strong style="color:#f8fafc;">${esc(metodo)}</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+              <span style="color:#94a3b8;">Vuelto / Cambio</span>
+              <strong style="color:${cambio > 0 ? '#4ade80' : '#f8fafc'};">$ ${formatearMoneda(cambio)}</strong>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:10px;">
+            <input id="sp-vc-telefono" type="tel" value="${esc(telCliente)}" placeholder="Teléfono del cliente..." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font-size:13.5px;font-weight:700;outline:none;" />
+            <button type="button" id="sp-vc-whatsapp" style="padding:10px 14px;border-radius:9px;border:0;background:linear-gradient(135deg, #22c55e, #16a34a);color:#ffffff;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;box-shadow:0 4px 14px rgba(34,197,94,0.35);">WhatsApp</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+            <button type="button" id="sp-vc-imprimir" style="padding:10px 12px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-weight:700;font-size:13px;cursor:pointer;">Imprimir</button>
+            <button type="button" id="sp-vc-listo" style="padding:10px 12px;border-radius:9px;border:0;background:linear-gradient(135deg, #4ade80, #22c55e);color:#052e16;font-weight:900;font-size:13px;cursor:pointer;box-shadow:0 4px 16px rgba(34,197,94,0.4);">Listo (Enter)</button>
+          </div>
+
+          <div style="font-size:11px;color:#94a3b8;">Enter o Esc cierra</div>
+        </div>
+      `;
+
+      overlay.dataset.abiertoEn = String(Date.now());
+      document.body.appendChild(overlay);
+
+      let rafParticulas = 0;
+      const timersParticulas = [];
+      const canvas = document.getElementById('sp-vc-fireworks');
+      if (false && canvas && canvas.getContext) {
+        const ctx = canvas.getContext('2d');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.scale(dpr, dpr);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const colores = ['#22c55e', '#4ade80', '#86efac', '#10b981', '#bbf7d0', '#34d399'];
+        const particulas = [];
+
+        const lanzarRafaga = (ox, oy, cantidad, velMin, velMax) => {
+          for (let i = 0; i < cantidad; i++) {
+            const ang = (Math.PI * 2 * i) / cantidad + (Math.random() - 0.5) * 0.22;
+            const vel = velMin + Math.random() * (velMax - velMin);
+            particulas.push({
+              x: ox,
+              y: oy,
+              vx: Math.cos(ang) * vel,
+              vy: Math.sin(ang) * vel,
+              radio: 3.0 + Math.random() * 3.4,
+              color: colores[i % colores.length],
+              alpha: 1,
+              decay: 0.036 + Math.random() * 0.018,
+              estrella: i % 3 === 0,
+              trail: []
+            });
+          }
+        };
+
+        lanzarRafaga(cx, cy, 90, 20.0, 42.0);
+        timersParticulas.push(setTimeout(() => lanzarRafaga(cx - 170, cy - 90, 45, 17.0, 34.0), 25));
+        timersParticulas.push(setTimeout(() => lanzarRafaga(cx + 170, cy - 80, 45, 17.0, 34.0), 50));
+
+        let difuminandoCanvas = false;
+        const animarParticulas = () => {
+          if (!document.getElementById('sp-modal-venta-completada')) return;
+          ctx.clearRect(0, 0, w, h);
+          let activas = 0;
+          let maxAlpha = 0;
+
+          for (let i = 0; i < particulas.length; i++) {
+            const p = particulas[i];
+            if (p.alpha <= 0) continue;
+            activas++;
+            if (p.alpha > maxAlpha) maxAlpha = p.alpha;
+
+            p.trail.push({ x: p.x, y: p.y });
+            if (p.trail.length > 6) p.trail.shift();
+
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vx *= 0.915;
+            p.vy = p.vy * 0.915 + 0.14;
+            p.alpha -= p.decay;
+
+            const vida = Math.max(0, p.alpha);
+            const expansion = 1 + (1 - vida) * 2.4;
+
+            for (let t = 0; t < p.trail.length; t++) {
+              const pt = p.trail[t];
+              const ratio = (t + 1) / p.trail.length;
+              ctx.save();
+              ctx.globalAlpha = vida * vida * ratio * 0.5;
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, p.radio * ratio * 0.85 * expansion, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+
+            ctx.save();
+            ctx.globalAlpha = vida * vida;
+            ctx.shadowBlur = 24 + (1 - vida) * 18;
+            ctx.shadowColor = p.color;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radio * expansion, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (vida > 0.35) {
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.radio * 0.45, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            if (p.estrella && vida > 0.25) {
+              ctx.strokeStyle = p.color;
+              ctx.lineWidth = 1.8;
+              const s = p.radio * 2.8 * (1 + (1 - vida) * 0.8);
+              ctx.beginPath();
+              ctx.moveTo(p.x - s, p.y);
+              ctx.lineTo(p.x + s, p.y);
+              ctx.moveTo(p.x, p.y - s);
+              ctx.lineTo(p.x, p.y + s);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          if (!difuminandoCanvas && maxAlpha > 0 && maxAlpha < 0.52 && timersParticulas.length === 0) {
+            difuminandoCanvas = true;
+            canvas.style.filter = 'blur(22px)';
+            canvas.style.opacity = '0';
+          }
+
+          if (activas > 0 || timersParticulas.length > 0) {
+            rafParticulas = requestAnimationFrame(animarParticulas);
+          } else {
+            ctx.clearRect(0, 0, w, h);
+          }
+        };
+        setTimeout(() => { timersParticulas.length = 0; }, 70);
+        rafParticulas = requestAnimationFrame(animarParticulas);
+      }
+
+      let cerrado = false;
+      const abiertoEn = Date.now();
+      const cerrar = () => {
+        if (cerrado) return;
+        cerrado = true;
+        if (rafParticulas) cancelAnimationFrame(rafParticulas);
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('keydown', onKey, true);
+        overlay.remove();
+        const inpCod = document.getElementById('input-codigo');
+        if (inpCod) setTimeout(() => { try { inpCod.focus(); } catch (_) {} }, 30);
+      };
+
+      const enviarWhatsApp = () => {
+        const rawTel = (document.getElementById('sp-vc-telefono')?.value || '').replace(/\D/g, '');
+        const negocio = (typeof spObtenerNombreNegocio === 'function' ? spObtenerNombreNegocio() : 'SISTEMAS PALA').toUpperCase();
+        const numTicket = typeof spTicketNumeroVisible === 'function' ? spTicketNumeroVisible(venta) : (venta.numeroTicket || '');
+        const cajero = String(venta.cajero || venta.usuario || (typeof spCajeroActual !== 'undefined' ? spCajeroActual : '') || '').trim();
+        const pagoCon = Number(venta.pagoCon ?? venta.recibido ?? (total + cambio));
+        const lineas = [
+          `*${negocio}*`,
+          `Sistemas Pala`,
+          `Ticket #${numTicket}`,
+          `${venta.fechaISO || ''} ${venta.hora || ''}`.trim()
+        ];
+        if (cajero) lineas.push(`Cajero: ${cajero}`);
+        lineas.push('------------------------------');
+        lineas.push('*DETALLE DE MERCADERÍA VENDIDA*');
+        (Array.isArray(venta.items) ? venta.items : []).forEach(it => {
+          lineas.push(`${it.cantidad} x ${it.desc} — $${formatearMoneda(Number(it.importe ?? it.subtotal ?? 0))}`);
+        });
+        lineas.push('------------------------------');
+        lineas.push(`*TOTAL NETO: $${formatearMoneda(total)}*`);
+        lineas.push(`Forma: ${venta.formaPago || 'Efectivo'}`);
+        if (/efectivo/i.test(String(venta.formaPago || '')) || Number(pagoCon || 0) > 0) {
+          lineas.push(`Pagó con: $${formatearMoneda(pagoCon)}`);
+          lineas.push(`Cambio: $${formatearMoneda(cambio)}`);
+        }
+        lineas.push('');
+        lineas.push('¡Gracias por su compra!');
+
+        const texto = encodeURIComponent(lineas.join('\n'));
+        let telWa = rawTel;
+        if (telWa && !telWa.startsWith('54')) telWa = '549' + telWa.replace(/^0+/, '');
+        const baseWa = 'https:' + String.fromCharCode(47, 47) + 'wa.me' + String.fromCharCode(47);
+        const url = telWa ? (baseWa + telWa + '?text=' + texto) : (baseWa + '?text=' + texto);
+        window.open(url, '_blank');
+      };
+
+      const imprimirTicket = () => {
+        cerrar();
+        if (typeof spImprimirTicket === 'function') spImprimirTicket(venta, false);
+      };
+
+      document.getElementById('sp-vc-whatsapp').onclick = enviarWhatsApp;
+      document.getElementById('sp-vc-imprimir').onclick = imprimirTicket;
+      document.getElementById('sp-vc-listo').onclick = cerrar;
+      overlay.addEventListener('click', e => { if (e.target === overlay) cerrar(); });
+
+      const onKey = (e) => {
+        if (!document.getElementById('sp-modal-venta-completada')) {
+          document.removeEventListener('keydown', onKey, true);
+          window.removeEventListener('keydown', onKey, true);
+          return;
+        }
+        const key = e.key || e.code;
+        if (key === 'F7') {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          enviarWhatsApp();
+        } else if (key === 'F9') {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          imprimirTicket();
+        } else if (key === 'Enter' || key === 'NumpadEnter' || key === 'Escape') {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          if (Date.now() - abiertoEn < 380 && key !== 'Escape') return;
+          cerrar();
+        }
+      };
+      document.addEventListener('keydown', onKey, true);
+      window.addEventListener('keydown', onKey, true);
+
+      setTimeout(() => {
+        const btnListo = document.getElementById('sp-vc-listo');
+        if (btnListo) btnListo.focus();
+      }, 40);
+    };
+
+
+    (function spGlobalTeclasVentaCompletada() {
+      if (window.__spGlobalTeclasVcInstalado) return;
+      window.__spGlobalTeclasVcInstalado = true;
+
+      function manejarTeclaVc(e) {
+        const modal = document.getElementById('sp-modal-venta-completada');
+        if (!modal) return;
+        const k = e.key || e.code || '';
+        const kc = e.keyCode || e.which || 0;
+
+        if (k === 'F7' || kc === 118) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          if (e.type === 'keydown') document.getElementById('sp-vc-whatsapp')?.click();
+          return;
+        }
+        if (k === 'F9' || kc === 120) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          if (e.type === 'keydown') document.getElementById('sp-vc-imprimir')?.click();
+          return;
+        }
+        if (k === 'Enter' || k === 'NumpadEnter' || k === 'Escape' || kc === 13 || kc === 27) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          const abiertoHace = Date.now() - Number(modal.dataset.abiertoEn || 0);
+          if (abiertoHace < 180 && k !== 'Escape' && kc !== 27) return;
+          const btnListo = document.getElementById('sp-vc-listo');
+          if (btnListo) btnListo.click();
+          else modal.remove();
+        }
+      }
+
+      ['keydown', 'keypress', 'keyup'].forEach(ev => {
+        window.addEventListener(ev, manejarTeclaVc, true);
+        document.addEventListener(ev, manejarTeclaVc, true);
+      });
+    })();
+
+// ============================================================================
+// MÓDULO: GASTOS Y PÉRDIDAS (INVENTARIO / RESULTADO NETO)
+// ============================================================================
+(function () {
+  const KEY_GASTOS = 'sp_gastos_negocio_v1';
+  const KEY_PERDIDAS = 'sp_perdidas_mercaderia_v1';
+
+  const CATEGORIAS_GASTO = [
+    'Alquiler',
+    'Servicios (Luz, Agua, Internet, Gas)',
+    'Sueldos / Adelantos',
+    'Impuestos / Contador',
+    'Fletes / Envíos',
+    'Limpieza / Insumos',
+    'Mantenimiento / Reparaciones',
+    'Otros gastos'
+  ];
+
+  const MOTIVOS_PERDIDA = [
+    'Rotura / Daño',
+    'Vencido',
+    'Robo / Faltante',
+    'Consumo interno',
+    'Otro motivo'
+  ];
+
+  let estadoGP = {
+    tab: 'gastos',
+    preset: 'mes',
+    desde: '',
+    hasta: '',
+    categoria: '',
+    busqueda: '',
+    cajero: '__TODOS__',
+    prodCodigoSel: ''
+  };
+  function usuarioActivoGP() {
+    try {
+      if (typeof spCajeroActual !== 'undefined' && spCajeroActual) return String(spCajeroActual).trim();
+      const s = localStorage.getItem('sp_cajero_actual') || localStorage.getItem('sp_usuario_actual');
+      if (s) return String(s).trim();
+    } catch (_) {}
+    return 'Sistema';
+  }
+  function coincideCajeroGP(caj, fil) {
+    if (!fil || fil === '__TODOS__') return true;
+    return String(caj || 'Sistema').trim().toLowerCase() === String(fil).trim().toLowerCase();
+  }
+
+  function esModoOscuroGP() {
+    try {
+      const b = document.body;
+      if (!b) return false;
+      const inv = document.getElementById('tab-productos') || b;
+      const m = (getComputedStyle(inv).backgroundColor || '').match(/\d+/g);
+      if (m && m.length >= 3 && !(m.length >= 4 && Number(m[3]) === 0)) {
+        const lum = (Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000;
+        return lum < 140;
+      }
+      if (b.classList.contains('modo-oscuro') || b.classList.contains('dark-mode') || b.classList.contains('dark')) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function leerLista(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function guardarLista(key, lista) {
+    try {
+      localStorage.setItem(key, JSON.stringify(lista || []));
+    } catch (e) {
+      alert('No se pudo guardar la información: ' + (e.message || e));
+    }
+  }
+
+  function isoHoy() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function calcularRangoPreset(preset) {
+    const hoy = new Date();
+    const y = hoy.getFullYear();
+    const m = hoy.getMonth();
+    const fmt = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+
+    if (preset === 'hoy') {
+      const h = fmt(hoy);
+      return { desde: h, hasta: h };
+    }
+    if (preset === 'mes_pasado') {
+      return { desde: fmt(new Date(y, m - 1, 1)), hasta: fmt(new Date(y, m, 0)) };
+    }
+    if (preset === '30d') {
+      const ini = new Date(hoy);
+      ini.setDate(ini.getDate() - 29);
+      return { desde: fmt(ini), hasta: fmt(hoy) };
+    }
+    if (preset === 'anio') {
+      return { desde: `${y}-01-01`, hasta: fmt(hoy) };
+    }
+    return { desde: fmt(new Date(y, m, 1)), hasta: fmt(hoy) };
+  }
+
+  function fmtMoneda(n) {
+    const val = Number(n || 0);
+    if (typeof formatearMoneda === 'function') return '$' + formatearMoneda(val);
+    return '$' + val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function normalizarFechaISO(fechaStr) {
+    if (!fechaStr) return '';
+    const s = String(fechaStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return s.slice(0, 10);
+  }
+
+  function enRango(fechaISO, desde, hasta) {
+    const f = normalizarFechaISO(fechaISO);
+    if (!f) return false;
+    if (desde && f < desde) return false;
+    if (hasta && f > hasta) return false;
+    return true;
+  }
+
+  function obtenerProductosCatalogo() {
+    try {
+      const raw = (typeof spGet === 'function' && typeof SP_KEYS !== 'undefined')
+        ? (spGet(SP_KEYS.PRODUCTOS) || [])
+        : JSON.parse(localStorage.getItem('sp_productos') || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function calcularGananciaVentas(desde, hasta) {
+    let ventas = [];
+    try {
+      ventas = (typeof spGet === 'function' && typeof SP_KEYS !== 'undefined')
+        ? (spGet(SP_KEYS.VENTAS) || [])
+        : JSON.parse(localStorage.getItem('sp_ventas') || '[]');
+    } catch (_) {}
+
+    const productos = obtenerProductosCatalogo();
+    const mapaCosto = new Map();
+    productos.forEach(p => {
+      if (p && p.codigo != null) mapaCosto.set(String(p.codigo), Number(p.costo || 0));
+    });
+
+    let gananciaTotal = 0;
+    (Array.isArray(ventas) ? ventas : []).forEach(v => {
+      if (!v || v.estado === 'DEVUELTA') return;
+      if (!enRango(v.fechaISO || v.fecha || '', desde, hasta)) return;
+
+      const items = Array.isArray(v.items) ? v.items : [];
+      if (!items.length) {
+        gananciaTotal += Number(v.ganancia || 0);
+        return;
+      }
+
+      let ventaNeta = 0;
+      let costoVenta = 0;
+      items.forEach(it => {
+        const cantOrig = Number(it.cantidad || 0);
+        const cantDev = Number(it.cantDevuelta || 0);
+        const cantNeta = Math.max(0, cantOrig - cantDev);
+        if (cantNeta <= 0) return;
+        const unitVenta = cantOrig > 0
+          ? (Number(it.subtotal ?? it.importe ?? (cantOrig * Number(it.precio || 0))) / cantOrig)
+          : Number(it.precio || 0);
+        const costoUnit = it.costo != null && Number(it.costo) > 0
+          ? Number(it.costo)
+          : (mapaCosto.get(String(it.codigo)) || 0);
+        ventaNeta += unitVenta * cantNeta;
+        costoVenta += costoUnit * cantNeta;
+      });
+      gananciaTotal += (ventaNeta - costoVenta);
+    });
+
+    return +gananciaTotal.toFixed(2);
+  }
+
+  function obtenerGastosCombinados(desde, hasta) {
+    const propios = leerLista(KEY_GASTOS).filter(g => enRango(g.fecha, desde, hasta)).map(g => ({ ...g, cajero: g.cajero || g.usuario || 'Sistema', origen: 'manual' }));
+    let movsCaja = [];
+    try {
+      const rawMovs = (typeof spGet === 'function' && typeof SP_KEYS !== 'undefined')
+        ? (spGet(SP_KEYS.MOVIMIENTOS) || [])
+        : JSON.parse(localStorage.getItem('sp_movimientos') || '[]');
+      movsCaja = (Array.isArray(rawMovs) ? rawMovs : [])
+        .filter(m => m && String(m.tipo || '').toUpperCase() === 'SALIDA' && m.origen !== 'COMPRA_PROVEEDOR' && enRango(m.fechaISO || m.fecha, desde, hasta))
+        .map(m => ({
+          id: m.id || ('MOV-' + Math.random()),
+          fecha: normalizarFechaISO(m.fechaISO || m.fecha), hora: m.hora || (String(m.fechaISO || m.fecha || '').match(/\d{2}:\d{2}(:\d{2})?/) || [''])[0],
+          cajero: m.cajero || m.usuario || 'Sistema',
+          categoria: 'Salida de Caja',
+          concepto: m.concepto || m.motivo || 'Salida de efectivo',
+          monto: Number(m.monto || 0),
+          origen: 'caja'
+        }));
+    } catch (_) {}
+    return [...propios, ...movsCaja].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  }
+
+  function asegurarModalGP() {
+    if (document.getElementById('sp-gp-overlay')) return;
+
+    const style = document.createElement('style');
+    style.id = 'sp-gp-styles';
+    style.textContent = `
+      #sp-gp-overlay { position:fixed; inset:0; background:rgba(15,23,42,0.58); z-index:99990; display:none; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(2px); }
+      #sp-gp-overlay.abierto { display:flex; }
+
+      /* TEMA CLARO (por defecto) */
+      #sp-gp-modal {
+        --gp-bg: #ffffff;
+        --gp-surface: #f8fafc;
+        --gp-card-bg: #f1f5f9;
+        --gp-border: #cbd5e1;
+        --gp-border-soft: #e2e8f0;
+        --gp-text: #0f172a;
+        --gp-muted: #475569;
+        --gp-input-bg: #ffffff;
+        --gp-input-text: #0f172a;
+        --gp-input-bd: #94a3b8;
+        --gp-scheme: light;
+        width:min(1140px, 96vw); max-height:92vh; overflow:auto; border-radius:16px;
+        background:var(--gp-bg); color:var(--gp-text); border:1px solid var(--gp-border);
+        box-shadow:0 24px 65px rgba(15,23,42,0.35); padding:22px 26px;
+        font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+      }
+
+      /* TEMA OSCURO */
+      #sp-gp-overlay.sp-gp-dark #sp-gp-modal {
+        --gp-bg: #0b1220;
+        --gp-surface: #0f172a;
+        --gp-card-bg: #131c2e;
+        --gp-border: #24324d;
+        --gp-border-soft: #1e293b;
+        --gp-text: #f1f5f9;
+        --gp-muted: #94a3b8;
+        --gp-input-bg: #131c2e;
+        --gp-input-text: #f8fafc;
+        --gp-input-bd: #334155;
+        --gp-scheme: dark;
+      }
+
+      .sp-gp-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px; }
+      .sp-gp-title { margin:0; font-size:21px; font-weight:800; color:var(--gp-text); display:flex; align-items:center; gap:9px; }
+      .sp-gp-sub { margin:4px 0 0; font-size:13px; color:var(--gp-muted); }
+      .sp-gp-close { background:var(--gp-card-bg); color:var(--gp-text); border:1px solid var(--gp-border); border-radius:9px; padding:7px 14px; font-weight:700; cursor:pointer; }
+      .sp-gp-close:hover { background:#ef4444; border-color:#ef4444; color:#fff; }
+
+      .sp-gp-toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px; }
+      .sp-gp-presets { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+      .sp-gp-chip { background:var(--gp-card-bg); color:var(--gp-text); border:1px solid var(--gp-border); border-radius:9px; padding:7px 13px; font-size:13px; font-weight:700; cursor:pointer; transition:all .15s; }
+      .sp-gp-chip:hover { border-color:#0284c7; color:#0284c7; }
+      .sp-gp-chip.activo { background:#0284c7 !important; border-color:#0284c7 !important; color:#ffffff !important; }
+
+      .sp-gp-date, .sp-gp-input, .sp-gp-select {
+        background-color: var(--gp-input-bg) !important;
+        color: var(--gp-input-text) !important;
+        border: 1.5px solid var(--gp-input-bd) !important;
+        border-radius: 9px !important;
+        padding: 8px 12px !important;
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        color-scheme: var(--gp-scheme);
+      }
+      .sp-gp-input, .sp-gp-select { width:100%; box-sizing:border-box; }
+      .sp-gp-input::placeholder { color: var(--gp-muted) !important; opacity: 0.85; }
+
+      .sp-gp-actions { display:flex; gap:8px; }
+      .sp-gp-btn-sec { background:var(--gp-card-bg); color:var(--gp-text); border:1px solid var(--gp-border); border-radius:9px; padding:7px 13px; font-size:13px; font-weight:700; cursor:pointer; }
+      .sp-gp-btn-sec:hover { border-color:#0284c7; }
+      .sp-gp-btn-xls { background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:9px; padding:7px 13px; font-size:13px; font-weight:700; cursor:pointer; }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-btn-xls { background:#064e3b; color:#6ee7b7; border-color:#047857; }
+
+      .sp-gp-cards { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:13px; margin-bottom:18px; }
+      @media (max-width: 860px) { .sp-gp-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+      .sp-gp-card { border-radius:13px; padding:14px 16px; display:flex; align-items:center; gap:13px; border:1.5px solid transparent; }
+      .sp-gp-card.gan { background:#ecfdf5; border-color:#a7f3d0; }
+      .sp-gp-card.gas { background:#fff1f2; border-color:#fecdd3; }
+      .sp-gp-card.per { background:#fffbeb; border-color:#fde68a; }
+      .sp-gp-card.net { background:#f0f9ff; border-color:#bae6fd; }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.gan { background:rgba(16,185,129,0.10); border-color:rgba(16,185,129,0.30); }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.gas { background:rgba(244,63,94,0.10); border-color:rgba(244,63,94,0.30); }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.per { background:rgba(245,158,11,0.10); border-color:rgba(245,158,11,0.30); }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.net { background:rgba(14,165,233,0.12); border-color:rgba(56,189,248,0.34); }
+
+      .sp-gp-card-ico { font-size:26px; line-height:1; }
+      .sp-gp-card-lbl { font-size:11px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; }
+      .sp-gp-card.gan .sp-gp-card-lbl, .sp-gp-card.gan .sp-gp-card-val { color:#059669; }
+      .sp-gp-card.gas .sp-gp-card-lbl, .sp-gp-card.gas .sp-gp-card-val { color:#e11d48; }
+      .sp-gp-card.per .sp-gp-card-lbl, .sp-gp-card.per .sp-gp-card-val { color:#d97706; }
+      .sp-gp-card.net .sp-gp-card-lbl, .sp-gp-card.net .sp-gp-card-val { color:#0284c7; }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.gan .sp-gp-card-lbl, #sp-gp-overlay.sp-gp-dark .sp-gp-card.gan .sp-gp-card-val { color:#34d399; }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.gas .sp-gp-card-lbl, #sp-gp-overlay.sp-gp-dark .sp-gp-card.gas .sp-gp-card-val { color:#fb7185; }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.per .sp-gp-card-lbl, #sp-gp-overlay.sp-gp-dark .sp-gp-card.per .sp-gp-card-val { color:#fbbf24; }
+      #sp-gp-overlay.sp-gp-dark .sp-gp-card.net .sp-gp-card-lbl, #sp-gp-overlay.sp-gp-dark .sp-gp-card.net .sp-gp-card-val { color:#38bdf8; }
+      .sp-gp-card-val { font-size:24px; font-weight:800; margin-top:2px; }
+      .sp-gp-card-hint { font-size:11.5px; color:var(--gp-muted); margin-top:2px; }
+
+      .sp-gp-tabs { display:inline-flex; background:var(--gp-card-bg); border:1px solid var(--gp-border); border-radius:11px; padding:4px; gap:4px; margin-bottom:14px; }
+      .sp-gp-tab { background:transparent; color:var(--gp-muted); border:none; border-radius:8px; padding:8px 16px; font-size:13.5px; font-weight:700; cursor:pointer; }
+      .sp-gp-tab.activo { background:#0284c7 !important; color:#ffffff !important; }
+
+      .sp-gp-box { background:var(--gp-surface); border:1px solid var(--gp-border); border-radius:14px; padding:16px 18px; }
+      .sp-gp-box-head { font-size:14.5px; font-weight:800; color:var(--gp-text); margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+      .sp-gp-filter-row { display:grid; grid-template-columns:220px 1fr auto; gap:10px; margin-bottom:14px; }
+      @media (max-width: 720px) { .sp-gp-filter-row { grid-template-columns:1fr; } }
+
+      .sp-gp-btn-add { background:#10b981; color:#ffffff; border:none; border-radius:9px; padding:9px 16px; font-size:13.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+      .sp-gp-btn-add:hover { background:#059669; }
+      .sp-gp-form { background:var(--gp-card-bg); border:1.5px solid var(--gp-border); border-radius:11px; padding:14px; margin-bottom:14px; display:none; }
+      .sp-gp-form.abierto { display:block; }
+      .sp-gp-form-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-bottom:10px; }
+      @media (max-width: 780px) { .sp-gp-form-grid { grid-template-columns:1fr 1fr; } }
+      .sp-gp-lbl { font-size:12px; font-weight:700; color:var(--gp-muted); display:block; margin-bottom:4px; }
+
+      .sp-gp-prod-wrap { position:relative; }
+      .sp-gp-prod-dd {
+        position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:50;
+        background:var(--gp-bg); border:1.5px solid #0284c7; border-radius:10px;
+        max-height:220px; overflow-y:auto; box-shadow:0 12px 30px rgba(0,0,0,0.22); display:none;
+      }
+      .sp-gp-prod-dd.abierto { display:block; }
+      .sp-gp-prod-item {
+        padding:8px 12px; cursor:pointer; border-bottom:1px solid var(--gp-border-soft);
+        display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; color:var(--gp-text);
+      }
+      .sp-gp-prod-item:hover { background:rgba(2,132,199,0.12); }
+
+      .sp-gp-table { width:100%; border-collapse:collapse; font-size:13.5px; }
+      .sp-gp-table th { text-align:left; padding:9px 10px; background:var(--gp-card-bg) !important; color:var(--gp-muted) !important; border-bottom:1.5px solid var(--gp-border) !important; font-size:12px; text-transform:uppercase; }
+      .sp-gp-table td { padding:10px; background:var(--gp-surface) !important; border-bottom:1px solid var(--gp-border-soft) !important; color:var(--gp-text) !important; }
+      #sp-gp-modal input, #sp-gp-modal select { background-color:var(--gp-input-bg) !important; color:var(--gp-input-text) !important; -webkit-text-fill-color:var(--gp-input-text) !important; border:1.5px solid var(--gp-input-bd) !important; }
+      .sp-gp-empty { text-align:center; padding:26px 12px; color:var(--gp-muted); font-size:14px; }
+      .sp-gp-del { background:rgba(239,68,68,0.12); color:#dc2626; border:1px solid rgba(239,68,68,0.35); border-radius:7px; padding:4px 9px; font-size:12px; font-weight:700; cursor:pointer; }
+      .sp-gp-del:hover { background:#ef4444; color:#fff; }
+    `;
+    document.head.appendChild(style);
+
+    const ov = document.createElement('div');
+    ov.id = 'sp-gp-overlay';
+    ov.innerHTML = `
+      <div id="sp-gp-modal" role="dialog" aria-modal="true">
+        <div class="sp-gp-top">
+          <div>
+            <style id="sp-gp-tabs-marcos">
+  #sp-gp-overlay .sp-gp-tabs {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+    margin: 12px 0 14px 0 !important;
+    flex-wrap: wrap !important;
+  }
+  #sp-gp-overlay .sp-gp-tab:not(.activo) {
+    border: 1.5px solid rgba(148, 163, 184, 0.45) !important;
+    border-radius: 10px !important;
+    padding: 8px 16px !important;
+    background: #162238 !important;
+    color: #e2e8f0 !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
+    transition: all 0.15s ease !important;
+  }
+  body:not(.modo-oscuro):not(.dark-mode):not(.dark) #sp-gp-overlay .sp-gp-tab:not(.activo) {
+    background: #ffffff !important;
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08) !important;
+  }
+  #sp-gp-overlay .sp-gp-tab:not(.activo):hover {
+    border-color: #0284c7 !important;
+  }
+  #sp-gp-overlay .sp-gp-tab.activo {
+    border: 1.5px solid #0284c7 !important;
+    border-radius: 10px !important;
+    padding: 8px 16px !important;
+    background: linear-gradient(180deg, #0284c7, #0369a1) !important;
+    color: #ffffff !important;
+    font-weight: 800 !important;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25), 0 4px 12px rgba(2, 132, 199, 0.35) !important;
+  }
+  #sp-gp-overlay .sp-gp-cards { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 10px !important; width: 100% !important; box-sizing: border-box !important; } #sp-gp-overlay .sp-gp-card { min-width: 0 !important; padding: 12px 10px !important; gap: 8px !important; } #sp-gp-overlay .sp-gp-card-val { font-size: clamp(14px, 1.35vw, 18px) !important; white-space: nowrap !important; } #sp-gp-overlay .sp-gp-card-lbl { font-size: 10px !important; } #sp-gp-overlay .sp-gp-card-hint { font-size: 11px !important; line-height: 1.25 !important; }
+  @media (max-width: 1150px) { #sp-gp-overlay .sp-gp-cards { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)) !important; } }
+  #sp-gp-overlay .sp-gp-card.inv { border-color: rgba(16, 185, 129, 0.4) !important; cursor: pointer !important; }
+  #sp-gp-overlay .sp-gp-card.inv .sp-gp-card-lbl, #sp-gp-overlay .sp-gp-card.inv .sp-gp-card-val { color: #059669 !important; }
+  #sp-gp-overlay.sp-gp-dark .sp-gp-card.inv .sp-gp-card-lbl, #sp-gp-overlay.sp-gp-dark .sp-gp-card.inv .sp-gp-card-val { color: #34d399 !important; }
+</style>
+<h2 class="sp-gp-title">📉 Gastos-Pérdidas-Inversión</h2>
+            <p class="sp-gp-sub">Lo que ganaste vendiendo, menos los gastos del negocio, la mercadería perdida (roturas, vencidos o faltantes) y lo invertido en compras/reposiciones.</p>
+          </div>
+          <button type="button" class="sp-gp-close" id="sp-gp-cerrar">✕ Cerrar</button>
+        </div>
+
+        <div class="sp-gp-toolbar">
+          <div class="sp-gp-presets">
+            <button type="button" class="sp-gp-chip" data-preset="mes">Este mes</button>
+            <button type="button" class="sp-gp-chip" data-preset="hoy">Hoy</button>
+            <button type="button" class="sp-gp-chip" data-preset="mes_pasado">Mes pasado</button>
+            <button type="button" class="sp-gp-chip" data-preset="30d">30 días</button>
+            <button type="button" class="sp-gp-chip" data-preset="anio">Este año</button>
+            <input type="date" id="sp-gp-desde" class="sp-gp-date" />
+            <input type="date" id="sp-gp-hasta" class="sp-gp-date" />
+          </div>
+          <div class="sp-gp-actions">
+            <select id="sp-gp-filtro-cajero" class="sp-gp-select" style="width:auto;min-width:165px;"><option value="__TODOS__">Todos los cajeros</option></select><button type="button" class="sp-gp-btn-sec" id="sp-gp-actualizar">↻ Actualizar</button>
+            <button type="button" class="sp-gp-btn-xls" id="sp-gp-excel">📥 Excel</button>
+          </div>
+        </div>
+
+        <div class="sp-gp-cards">
+          <div class="sp-gp-card gan">
+            <div class="sp-gp-card-ico">📈</div>
+            <div>
+              <div class="sp-gp-card-lbl">GANANCIA DE VENTAS</div>
+              <div class="sp-gp-card-val" id="sp-gp-val-ganancia">$0,00</div>
+              <div class="sp-gp-card-hint">ventas netas menos costo</div>
+            </div>
+          </div>
+          <div class="sp-gp-card gas">
+            <div class="sp-gp-card-ico">💸</div>
+            <div>
+              <div class="sp-gp-card-lbl">- GASTOS</div>
+              <div class="sp-gp-card-val" id="sp-gp-val-gastos">$0,00</div>
+              <div class="sp-gp-card-hint" id="sp-gp-cnt-gastos">0 gasto(s)</div>
+            </div>
+          </div>
+          <div class="sp-gp-card per">
+            <div class="sp-gp-card-ico">📦</div>
+            <div>
+              <div class="sp-gp-card-lbl">- PÉRDIDAS (A COSTO)</div>
+              <div class="sp-gp-card-val" id="sp-gp-val-perdidas">$0,00</div>
+              <div class="sp-gp-card-hint">roturas, vencidos, robo</div>
+            </div>
+          </div>
+          <div class="sp-gp-card inv" id="sp-gp-card-invertido" title="Clic para ver Compras / Reposiciones">
+            <div class="sp-gp-card-ico">🛒</div>
+            <div>
+              <div class="sp-gp-card-lbl">INVERTIDO</div>
+              <div class="sp-gp-card-val" id="sp-gp-val-invertido">$0,00</div>
+              <div class="sp-gp-card-hint" id="sp-gp-cnt-invertido">0 compra(s) · 0 unid.</div>
+            </div>
+          </div>
+          <div class="sp-gp-card net">
+            <div class="sp-gp-card-ico">🐷</div>
+            <div>
+              <div class="sp-gp-card-lbl">= TE QUEDA</div>
+              <div class="sp-gp-card-val" id="sp-gp-val-neto">$0,00</div>
+              <div class="sp-gp-card-hint">resultado limpio del período</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sp-gp-tabs">
+          <button type="button" class="sp-gp-tab activo" data-tab="gastos">📉 Gastos</button>
+          <button type="button" class="sp-gp-tab" data-tab="perdidas">📦 Pérdidas</button><button type="button" class="sp-gp-tab" data-tab="compras">🛒 Compras / Reposiciones</button>
+        </div>
+
+        <div class="sp-gp-box" id="sp-gp-contenido"></div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    ov.addEventListener('click', e => { if (e.target === ov) spCerrarGastosPerdidas(); });
+    document.getElementById('sp-gp-cerrar').addEventListener('click', spCerrarGastosPerdidas);
+    const cardInv = document.getElementById('sp-gp-card-invertido'); if (cardInv) cardInv.addEventListener('click', () => { estadoGP.tab = 'compras'; estadoGP.categoria = ''; estadoGP.busqueda = ''; renderizarGP(); });
+    document.getElementById('sp-gp-actualizar').addEventListener('click', renderizarGP);
+    document.getElementById('sp-gp-filtro-cajero').addEventListener('change', e => { estadoGP.cajero = e.target.value || '__TODOS__'; renderizarGP(); });
+    document.getElementById('sp-gp-excel').addEventListener('click', exportarExcelGP);
+
+    ov.querySelectorAll('.sp-gp-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estadoGP.preset = btn.dataset.preset;
+        const r = calcularRangoPreset(estadoGP.preset);
+        estadoGP.desde = r.desde;
+        estadoGP.hasta = r.hasta;
+        document.getElementById('sp-gp-desde').value = r.desde;
+        document.getElementById('sp-gp-hasta').value = r.hasta;
+        renderizarGP();
+      });
+    });
+
+    document.getElementById('sp-gp-desde').addEventListener('change', e => {
+      estadoGP.preset = 'custom';
+      estadoGP.desde = e.target.value;
+      renderizarGP();
+    });
+    document.getElementById('sp-gp-hasta').addEventListener('change', e => {
+      estadoGP.preset = 'custom';
+      estadoGP.hasta = e.target.value;
+      renderizarGP();
+    });
+
+    ov.querySelectorAll('.sp-gp-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        estadoGP.tab = tab.dataset.tab;
+        estadoGP.categoria = '';
+        estadoGP.busqueda = '';
+        renderizarGP();
+      });
+    });
+  }
+
+  function renderizarGP() {
+    asegurarModalGP();
+    const ov = document.getElementById('sp-gp-overlay');
+    const oscuro = esModoOscuroGP();
+    ov.classList.toggle('sp-gp-dark', oscuro);
+
+    ov.querySelectorAll('.sp-gp-chip').forEach(c => c.classList.toggle('activo', c.dataset.preset === estadoGP.preset));
+    ov.querySelectorAll('.sp-gp-tab').forEach(t => t.classList.toggle('activo', t.dataset.tab === estadoGP.tab));
+
+    const desde = estadoGP.desde;
+    const hasta = estadoGP.hasta;
+
+    const ganancia = calcularGananciaVentas(desde, hasta);
+    const gastosAll = obtenerGastosCombinados(desde, hasta);
+    const perdidasAll = leerLista(KEY_PERDIDAS).filter(p => enRango(p.fecha, desde, hasta)).map(p => ({ ...p, cajero: p.cajero || p.usuario || 'Sistema' })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const selCaj = document.getElementById('sp-gp-filtro-cajero');
+    if (selCaj) {
+      const setCaj = new Set([usuarioActivoGP()]);
+      try { const us = typeof spLeerUsuarios === 'function' ? spLeerUsuarios() : JSON.parse(localStorage.getItem('sp_usuarios') || localStorage.getItem('sp_cajeros') || '[]'); (Array.isArray(us) ? us : []).forEach(u => { const nm = typeof u === 'string' ? u : (u && (u.usuario || u.nombre || u.user)); if (nm) setCaj.add(String(nm).trim()); }); } catch (_) {}
+      document.querySelectorAll('#filtro-cajero-rentabilidad option, #mod-cajero-select option').forEach(o => { const v = (o.value || '').trim(); if (v && v !== '__TODOS__' && v.toLowerCase() !== 'todos') setCaj.add(v); });
+      gastosAll.forEach(x => { if (x.cajero) setCaj.add(x.cajero); });
+      perdidasAll.forEach(x => { if (x.cajero) setCaj.add(x.cajero); });
+      selCaj.innerHTML = '<option value="__TODOS__">Todos los cajeros</option>' + Array.from(setCaj).map(c => '<option value="' + escHtml(c) + '"' + (estadoGP.cajero === c ? ' selected' : '') + '>👤 ' + escHtml(c) + '</option>').join('');
+    }
+    const gastosLista = gastosAll.filter(g => !String(g.id || '').startsWith('GAS-COMP-') && coincideCajeroGP(g.cajero, estadoGP.cajero));
+    const perdidasLista = perdidasAll.filter(p => coincideCajeroGP(p.cajero, estadoGP.cajero));
+
+    const totalGastos = +gastosLista.reduce((s, g) => s + Number(g.monto || 0), 0).toFixed(2);
+    const totalPerdidas = +perdidasLista.reduce((s, p) => s + Number(p.costoTotal || 0), 0).toFixed(2);
+    const neto = +(ganancia - totalGastos - totalPerdidas).toFixed(2);
+
+    document.getElementById('sp-gp-val-ganancia').textContent = fmtMoneda(ganancia);
+    document.getElementById('sp-gp-val-gastos').textContent = fmtMoneda(totalGastos);
+    document.getElementById('sp-gp-cnt-gastos').textContent = `${gastosLista.length} gasto(s)`;
+    document.getElementById('sp-gp-val-perdidas').textContent = fmtMoneda(totalPerdidas);
+    const prodCatInv = obtenerProductosCatalogo();
+    const mapCostoInv = new Map();
+    prodCatInv.forEach(pr => { if (pr && pr.codigo != null) mapCostoInv.set(String(pr.codigo).trim(), Number(pr.costo || 0)); });
+    const comprasLista = leerLista('sp_historial_stock_v1').filter(m => m && String(m.tipo || '').toUpperCase() === 'INGRESO' && enRango(m.fecha, desde, hasta) && coincideCajeroGP(m.cajero, estadoGP.cajero)).map(m => { const cant = Number(m.cantidad || 0); const cUnit = Number.isFinite(Number(m.costoUnitario)) && Number(m.costoUnitario) > 0 ? Number(m.costoUnitario) : (mapCostoInv.get(String(m.codigo || '').trim()) || 0); const cTot = Number.isFinite(Number(m.costoTotal)) && Number(m.costoTotal) > 0 ? Number(m.costoTotal) : +(cant * cUnit).toFixed(2); return { cantidad: cant, costoTotal: cTot }; });
+    const totalInvKPI = +comprasLista.reduce((s, c) => s + Number(c.costoTotal || 0), 0).toFixed(2);
+    const totalUnidInvKPI = +comprasLista.reduce((s, c) => s + Number(c.cantidad || 0), 0).toFixed(3);
+    const elValInv = document.getElementById('sp-gp-val-invertido'); if (elValInv) elValInv.textContent = fmtMoneda(totalInvKPI);
+    const elCntInv = document.getElementById('sp-gp-cnt-invertido'); if (elCntInv) elCntInv.textContent = comprasLista.length + ' compra(s) · ' + totalUnidInvKPI + ' unid.';
+    const elNeto = document.getElementById('sp-gp-val-neto');
+    elNeto.textContent = fmtMoneda(neto);
+    elNeto.style.color = neto < 0 ? (oscuro ? '#fb7185' : '#e11d48') : (oscuro ? '#38bdf8' : '#0284c7');
+
+    if (typeof window.spAsegurarBotonImprimirGP === 'function') window.spAsegurarBotonImprimirGP();
+    if (typeof spOcultarEsperadoCajaActual === 'function' && spOcultarEsperadoCajaActual()) {
+      const elGan = document.getElementById('sp-gp-val-ganancia');
+      const elNet = document.getElementById('sp-gp-val-neto');
+      if (elGan) elGan.textContent = '🔒 Corte ciego';
+      if (elNet) elNet.textContent = '🔒 Corte ciego';
+    }
+    const cont = document.getElementById('sp-gp-contenido');
+
+    if (estadoGP.tab === 'gastos') {
+      const filtrados = gastosLista.filter(g => {
+        if (estadoGP.categoria && g.categoria !== estadoGP.categoria) return false;
+        if (estadoGP.busqueda) {
+          const q = estadoGP.busqueda.toLowerCase();
+          if (!`${g.concepto} ${g.categoria}`.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      const opcionesCat = [
+        '<option value="">Todos los tipos</option>',
+        `<option value="Salida de Caja" ${estadoGP.categoria === 'Salida de Caja' ? 'selected' : ''}>Salida de Caja</option>`,
+        ...CATEGORIAS_GASTO.map(c => `<option value="${escHtml(c)}" ${estadoGP.categoria === c ? 'selected' : ''}>${escHtml(c)}</option>`)
+      ].join('');
+
+      cont.innerHTML = `
+        <div class="sp-gp-box-head">📉 Gastos del negocio (${filtrados.length})</div>
+        <div class="sp-gp-filter-row">
+          <select id="sp-gp-filtro-cat" class="sp-gp-select">${opcionesCat}</select>
+          <input type="text" id="sp-gp-buscar" class="sp-gp-input" placeholder="Buscar por detalle o concepto..." value="${escHtml(estadoGP.busqueda)}" />
+          <button type="button" class="sp-gp-btn-add" id="sp-gp-toggle-form">+ Agregar gasto</button>
+        </div>
+
+        <div class="sp-gp-form" id="sp-gp-form-gasto">
+          <div class="sp-gp-form-grid">
+            <div>
+              <label class="sp-gp-lbl">Fecha</label>
+              <input type="date" id="sp-g-fecha" class="sp-gp-input" value="${isoHoy()}" />
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Tipo / Categoría</label>
+              <select id="sp-g-cat" class="sp-gp-select">${CATEGORIAS_GASTO.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Concepto o detalle</label>
+              <input type="text" id="sp-g-concepto" class="sp-gp-input" placeholder="Ej: Boleta de luz, flete..." />
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Monto ($)</label>
+              <input type="number" id="sp-g-monto" class="sp-gp-input" min="0" step="0.01" placeholder="0.00" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="sp-gp-btn-sec" id="sp-g-cancelar">Cancelar</button>
+            <button type="button" class="sp-gp-btn-add" id="sp-g-guardar">Guardar gasto</button>
+          </div>
+        </div>
+
+        ${filtrados.length ? `
+          <table class="sp-gp-table">
+            <thead><tr><th>Fecha</th><th>Cajero</th><th>Tipo</th><th>Detalle / Concepto</th><th>Origen</th><th style="text-align:right;">Monto</th><th style="text-align:center;">Acción</th></tr></thead>
+            <tbody>
+              ${filtrados.map(g => `
+                <tr>
+                  <td>${escHtml(g.fecha)}${g.hora ? " · " + escHtml(g.hora) : ""}</td><td><strong>👤 ${escHtml(g.cajero || "Sistema")}</strong></td>
+                  <td>${escHtml(g.categoria)}</td>
+                  <td>${escHtml(g.concepto)}</td>
+                  <td><small style="color:var(--gp-muted);">${g.origen === 'caja' ? 'Caja (Salida)' : 'Registro directo'}</small></td>
+                  <td style="text-align:right;font-weight:700;color:${oscuro ? '#fb7185' : '#e11d48'};">${fmtMoneda(g.monto)}</td>
+                  <td style="text-align:center;">${g.origen === 'manual' ? `<button type="button" class="sp-gp-del" data-del-gasto="${escHtml(g.id)}">Borrar</button>` : '<small style="color:var(--gp-muted);">En Caja</small>'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : `<div class="sp-gp-empty">No hay gastos cargados en este período.</div>`}
+      `;
+
+      document.getElementById('sp-gp-filtro-cat').addEventListener('change', e => { estadoGP.categoria = e.target.value; renderizarGP(); });
+      document.getElementById('sp-gp-buscar').addEventListener('input', e => {
+        estadoGP.busqueda = e.target.value;
+        const q = estadoGP.busqueda.toLowerCase();
+        let vis = 0;
+        cont.querySelectorAll('tbody tr').forEach(tr => {
+          const ok = !q || tr.textContent.toLowerCase().includes(q);
+          tr.style.display = ok ? '' : 'none';
+          if (ok) vis++;
+        });
+        const head = cont.querySelector('.sp-gp-box-head');
+        if (head) head.textContent = `📉 Gastos del negocio (${vis})`;
+      });
+      document.getElementById('sp-gp-toggle-form').addEventListener('click', () => {
+        document.getElementById('sp-gp-form-gasto').classList.toggle('abierto');
+      });
+      document.getElementById('sp-g-cancelar').addEventListener('click', () => {
+        document.getElementById('sp-gp-form-gasto').classList.remove('abierto');
+      });
+      document.getElementById('sp-g-guardar').addEventListener('click', () => {
+        const fecha = document.getElementById('sp-g-fecha').value || isoHoy();
+        const categoria = document.getElementById('sp-g-cat').value;
+        const concepto = document.getElementById('sp-g-concepto').value.trim();
+        const monto = parseFloat(document.getElementById('sp-g-monto').value);
+        if (!concepto) { alert('Ingresá un concepto o detalle para el gasto.'); return; }
+        if (!Number.isFinite(monto) || monto <= 0) { alert('Ingresá un monto válido mayor a cero.'); return; }
+        const lista = leerLista(KEY_GASTOS);
+        lista.push({ id: 'GAS-' + Date.now(), fecha, hora: new Date().toTimeString().slice(0,8), cajero: usuarioActivoGP(), categoria, concepto, monto: +monto.toFixed(2) });
+        guardarLista(KEY_GASTOS, lista);
+        renderizarGP();
+      });
+      cont.querySelectorAll('[data-del-gasto]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const item = leerLista(KEY_GASTOS).find(x => String(x.id) === String(btn.dataset.delGasto));
+          const desc = item ? `Gasto: ${item.concepto || 'Registro'} (${fmtMoneda(item.monto)})` : 'Registro de gasto';
+          if (!(await window.spSolicitarClaveAdminGP(desc))) return;
+          const lista = leerLista(KEY_GASTOS).filter(x => String(x.id) !== String(btn.dataset.delGasto));
+          guardarLista(KEY_GASTOS, lista);
+          renderizarGP();
+        });
+      });
+
+    } else if (estadoGP.tab === 'perdidas') {
+      const filtradas = perdidasLista.filter(p => {
+        if (estadoGP.categoria && p.motivo !== estadoGP.categoria) return false;
+        if (estadoGP.busqueda) {
+          const q = estadoGP.busqueda.toLowerCase();
+          if (!`${p.producto} ${p.codigo} ${p.motivo}`.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      const opcionesMot = ['<option value="">Todos los motivos</option>', ...MOTIVOS_PERDIDA.map(m => `<option value="${escHtml(m)}" ${estadoGP.categoria === m ? 'selected' : ''}>${escHtml(m)}</option>`)].join('');
+      const productos = obtenerProductosCatalogo();
+
+      cont.innerHTML = `
+        <div class="sp-gp-box-head">📦 Mercadería perdida (${filtradas.length})</div>
+        <div class="sp-gp-filter-row">
+          <select id="sp-gp-filtro-mot" class="sp-gp-select">${opcionesMot}</select>
+          <input type="text" id="sp-gp-buscar-per" class="sp-gp-input" placeholder="Buscar producto, código o motivo..." value="${escHtml(estadoGP.busqueda)}" />
+          <button type="button" class="sp-gp-btn-add" id="sp-gp-toggle-per">+ Registrar pérdida</button>
+        </div>
+
+        <div class="sp-gp-form" id="sp-gp-form-perdida">
+          <div class="sp-gp-form-grid">
+            <div>
+              <label class="sp-gp-lbl">Fecha</label>
+              <input type="date" id="sp-p-fecha" class="sp-gp-input" value="${isoHoy()}" />
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Motivo</label>
+              <select id="sp-p-motivo" class="sp-gp-select">${MOTIVOS_PERDIDA.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('')}</select>
+            </div>
+            <div style="grid-column:span 2;" class="sp-gp-prod-wrap">
+              <label class="sp-gp-lbl">Producto (escribí código o nombre)</label>
+              <input type="text" id="sp-p-prod" class="sp-gp-input" autocomplete="off" placeholder="Buscar en tu inventario..." />
+              <div id="sp-p-prod-dd" class="sp-gp-prod-dd"></div>
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Cantidad perdida</label>
+              <input type="number" id="sp-p-cant" class="sp-gp-input" min="0.001" step="any" value="1" />
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Costo unitario ($)</label>
+              <input type="number" id="sp-p-costo" class="sp-gp-input" min="0" step="0.01" placeholder="0.00" />
+            </div>
+            <div style="grid-column:span 2;display:flex;align-items:center;padding-top:18px;">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--gp-text);cursor:pointer;">
+                <input type="checkbox" id="sp-p-descontar" checked /> Descontar esta cantidad del stock del inventario
+              </label>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="sp-gp-btn-sec" id="sp-p-cancelar">Cancelar</button>
+            <button type="button" class="sp-gp-btn-add" id="sp-p-guardar">Guardar pérdida</button>
+          </div>
+        </div>
+
+        ${filtradas.length ? `
+          <table class="sp-gp-table">
+            <thead><tr><th>Fecha</th><th>Cajero</th><th>Motivo</th><th>Producto</th><th style="text-align:right;">Cant.</th><th style="text-align:right;">Costo Unit.</th><th style="text-align:right;">Pérdida Total</th><th style="text-align:center;">Acción</th></tr></thead>
+            <tbody>
+              ${filtradas.map(p => `
+                <tr>
+                  <td>${escHtml(p.fecha)}${p.hora ? " · " + escHtml(p.hora) : ""}</td><td><strong>👤 ${escHtml(p.cajero || "Sistema")}</strong></td>
+                  <td>${escHtml(p.motivo)}</td>
+                  <td>${escHtml(p.producto)}</td>
+                  <td style="text-align:right;">${Number(p.cantidad)}</td>
+                  <td style="text-align:right;">${fmtMoneda(p.costoUnitario)}</td>
+                  <td style="text-align:right;font-weight:700;color:${oscuro ? '#fbbf24' : '#d97706'};">${fmtMoneda(p.costoTotal)}</td>
+                  <td style="text-align:center;"><button type="button" class="sp-gp-del" data-del-perdida="${escHtml(p.id)}">Borrar</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : `<div class="sp-gp-empty">No hay pérdidas de mercadería registradas en este período.</div>`}
+      `;
+
+      estadoGP.prodCodigoSel = '';
+      const inpProd = document.getElementById('sp-p-prod');
+      const ddProd = document.getElementById('sp-p-prod-dd');
+
+      function mostrarSugerenciasProd(filtro) {
+        const q = String(filtro || '').trim().toLowerCase();
+        const coincidencias = productos.filter(pr => {
+          if (!pr) return false;
+          if (!q) return true;
+          const cod = String(pr.codigo || '').toLowerCase();
+          const desc = String(pr.descripcion || pr.desc || pr.nombre || pr.detalle || pr.articulo || '').toLowerCase();
+          return cod.includes(q) || desc.includes(q);
+        }).slice(0, 40);
+
+        if (!coincidencias.length) {
+          ddProd.innerHTML = `<div class="sp-gp-prod-item" style="color:var(--gp-muted);cursor:default;">Sin coincidencias en el catálogo</div>`;
+        } else {
+          ddProd.innerHTML = coincidencias.map(pr => {
+            const desc = pr.descripcion || pr.desc || pr.nombre || pr.detalle || pr.articulo || '';
+            const costo = Number(pr.costo || 0);
+            const stock = Number(pr.stock || 0);
+            return `<div class="sp-gp-prod-item" data-cod="${escHtml(pr.codigo)}" data-desc="${escHtml(desc)}" data-costo="${costo}">
+              <div><strong>${escHtml(pr.codigo)}</strong> · ${escHtml(desc)}</div>
+              <div style="white-space:nowrap;font-size:12px;color:var(--gp-muted);">Stock: <strong>${stock}</strong> · Costo: <strong>${fmtMoneda(costo)}</strong></div>
+            </div>`;
+          }).join('');
+        }
+        ddProd.classList.add('abierto');
+
+        ddProd.querySelectorAll('[data-cod]').forEach(item => {
+          item.addEventListener('mousedown', ev => {
+            ev.preventDefault();
+            estadoGP.prodCodigoSel = item.dataset.cod;
+            inpProd.value = `${item.dataset.cod} - ${item.dataset.desc}`;
+            document.getElementById('sp-p-costo').value = Number(item.dataset.costo || 0);
+            ddProd.classList.remove('abierto');
+          });
+        });
+      }
+
+      inpProd.addEventListener('focus', () => mostrarSugerenciasProd(inpProd.value));
+      inpProd.addEventListener('input', () => {
+        estadoGP.prodCodigoSel = '';
+        mostrarSugerenciasProd(inpProd.value);
+      });
+      inpProd.addEventListener('blur', () => setTimeout(() => ddProd.classList.remove('abierto'), 150));
+
+      document.getElementById('sp-gp-filtro-mot').addEventListener('change', e => { estadoGP.categoria = e.target.value; renderizarGP(); });
+      document.getElementById('sp-gp-buscar-per').addEventListener('input', e => {
+        estadoGP.busqueda = e.target.value;
+        const q = estadoGP.busqueda.toLowerCase();
+        let vis = 0;
+        cont.querySelectorAll('tbody tr').forEach(tr => {
+          const ok = !q || tr.textContent.toLowerCase().includes(q);
+          tr.style.display = ok ? '' : 'none';
+          if (ok) vis++;
+        });
+        const head = cont.querySelector('.sp-gp-box-head');
+        if (head) head.textContent = `📦 Mercadería perdida (${vis})`;
+      });
+      document.getElementById('sp-gp-toggle-per').addEventListener('click', () => {
+        document.getElementById('sp-gp-form-perdida').classList.toggle('abierto');
+      });
+      document.getElementById('sp-p-cancelar').addEventListener('click', () => {
+        document.getElementById('sp-gp-form-perdida').classList.remove('abierto');
+      });
+
+      document.getElementById('sp-p-guardar').addEventListener('click', () => {
+        const fecha = document.getElementById('sp-p-fecha').value || isoHoy();
+        const motivo = document.getElementById('sp-p-motivo').value;
+        const prodTxt = inpProd.value.trim();
+        const cant = parseFloat(document.getElementById('sp-p-cant').value);
+        const costoUnit = parseFloat(document.getElementById('sp-p-costo').value);
+        const descontar = document.getElementById('sp-p-descontar').checked;
+
+        if (!prodTxt) { alert('Indicá o seleccioná el producto perdido.'); return; }
+        if (!Number.isFinite(cant) || cant <= 0) { alert('Ingresá una cantidad válida.'); return; }
+        if (!Number.isFinite(costoUnit) || costoUnit < 0) { alert('Ingresá un costo unitario válido.'); return; }
+
+        const cod = estadoGP.prodCodigoSel || prodTxt.split(' - ')[0].trim();
+        if (descontar && typeof spGet === 'function' && typeof spSet === 'function' && typeof SP_KEYS !== 'undefined') {
+          const cat = spGet(SP_KEYS.PRODUCTOS) || [];
+          const idx = cat.findIndex(pr => String(pr.codigo) === cod);
+          if (idx >= 0) {
+            cat[idx].stock = Math.max(0, +(Number(cat[idx].stock || 0) - cant).toFixed(3));
+            spSet(SP_KEYS.PRODUCTOS, cat);
+            if (typeof renderizarProductos === 'function') renderizarProductos();
+          }
+        }
+
+        const lista = leerLista(KEY_PERDIDAS);
+        lista.push({
+          id: 'PER-' + Date.now(), hora: new Date().toTimeString().slice(0,8), hora: new Date().toTimeString().slice(0,8),
+          fecha,
+          cajero: usuarioActivoGP(),
+          motivo,
+          codigo: cod,
+          producto: prodTxt,
+          cantidad: cant,
+          costoUnitario: +costoUnit.toFixed(2),
+          costoTotal: +(cant * costoUnit).toFixed(2)
+        });
+        guardarLista(KEY_PERDIDAS, lista);
+        renderizarGP();
+      });
+
+      cont.querySelectorAll('[data-del-perdida]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const item = leerLista(KEY_PERDIDAS).find(x => String(x.id) === String(btn.dataset.delPerdida));
+          const desc = item ? `${item.producto || 'Pérdida'} · ${item.cajero || ''} (${fmtMoneda(item.costoTotal)})` : 'Registro de pérdida / consumo';
+          if (!(await window.spSolicitarClaveAdminGP(desc))) return;
+          const lista = leerLista(KEY_PERDIDAS).filter(x => String(x.id) !== String(btn.dataset.delPerdida));
+          guardarLista(KEY_PERDIDAS, lista);
+          renderizarGP();
+        });
+      });
+    } else if (estadoGP.tab === 'compras') {
+      const MOTIVOS_COMPRA = ['Compra sin factura', 'Ajuste de inventario', 'Otro ingreso'];
+      const todosMov = leerLista('sp_historial_stock_v1');
+      const prodCatalogo = obtenerProductosCatalogo();
+      const mapCostoProd = new Map();
+      prodCatalogo.forEach(pr => {
+        if (pr && pr.codigo != null) mapCostoProd.set(String(pr.codigo).trim(), Number(pr.costo || 0));
+      });
+
+      const ingresosBase = todosMov
+        .filter(m => m && String(m.tipo || '').toUpperCase() === 'INGRESO' && enRango(m.fecha, desde, hasta) && coincideCajeroGP(m.cajero, estadoGP.cajero))
+        .map(m => {
+          const cod = String(m.codigo || '').trim();
+          const cant = Number(m.cantidad || 0);
+          const cUnit = Number.isFinite(Number(m.costoUnitario)) && Number(m.costoUnitario) > 0
+            ? Number(m.costoUnitario)
+            : (mapCostoProd.get(cod) || 0);
+          const cTot = Number.isFinite(Number(m.costoTotal)) && Number(m.costoTotal) > 0
+            ? Number(m.costoTotal)
+            : +(cant * cUnit).toFixed(2);
+          return {
+            ...m,
+            motivo: m.motivo || 'Ingreso de stock',
+            costoUnitario: +cUnit.toFixed(2),
+            costoTotal: +cTot.toFixed(2)
+          };
+        })
+        .sort((a, b) => String(b.fecha + ' ' + (b.hora || '')).localeCompare(String(a.fecha + ' ' + (a.hora || ''))));
+
+      const ingresos = ingresosBase.filter(c => {
+        if (estadoGP.categoria && c.motivo !== estadoGP.categoria) return false;
+        if (estadoGP.busqueda) {
+          const q = estadoGP.busqueda.toLowerCase();
+          if (!`${c.producto} ${c.codigo} ${c.motivo} ${c.observacion || ''}`.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      const totalInvertido = ingresos.reduce((acc, it) => acc + Number(it.costoTotal || 0), 0);
+      const totalUnidades = ingresos.reduce((acc, it) => acc + Number(it.cantidad || 0), 0);
+      const opcionesMotComp = ['<option value="">Todos los motivos</option>', ...MOTIVOS_COMPRA.map(m => `<option value="${escHtml(m)}" ${estadoGP.categoria === m ? 'selected' : ''}>${escHtml(m)}</option>`)].join('');
+
+      cont.innerHTML = `
+        <div class="sp-gp-box-head" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span>🛒 Compras y reposiciones de stock (${ingresos.length})</span>
+          <span style="font-size:13px;font-weight:800;color:${oscuro ? '#34d399' : '#059669'};">Total invertido: ${fmtMoneda(totalInvertido)} · ${totalUnidades} unid.</span>
+        </div>
+        <div class="sp-gp-filter-row">
+          <select id="sp-gp-filtro-mot-comp" class="sp-gp-select">${opcionesMotComp}</select>
+          <input type="text" id="sp-gp-buscar-comp" class="sp-gp-input" placeholder="Buscar producto, código o motivo..." value="${escHtml(estadoGP.busqueda)}" />
+          <button type="button" class="sp-gp-btn-add" id="sp-gp-toggle-comp">+ Registrar compra</button>
+        </div>
+
+        <div class="sp-gp-form" id="sp-gp-form-compra">
+          <div class="sp-gp-form-grid">
+            <div>
+              <label class="sp-gp-lbl">Fecha</label>
+              <input type="date" id="sp-c-fecha" class="sp-gp-input" value="${isoHoy()}" />
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Motivo</label>
+              <select id="sp-c-motivo" class="sp-gp-select">${MOTIVOS_COMPRA.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('')}</select>
+            </div>
+            <div style="grid-column:span 2;" class="sp-gp-prod-wrap">
+              <label class="sp-gp-lbl">Producto (escribí código o nombre)</label>
+              <input type="text" id="sp-c-prod" class="sp-gp-input" autocomplete="off" placeholder="Buscar en tu inventario..." />
+              <div id="sp-c-prod-dd" class="sp-gp-prod-dd"></div>
+              <div id="sp-c-stock-preview" style="display:none;margin-top:6px;font-size:12px;color:var(--gp-muted);">Stock actual: <strong id="sp-c-stock-act" style="color:var(--gp-text);">0</strong> · Va a quedar en: <strong id="sp-c-stock-fin" style="color:#10b981;font-size:13px;">0</strong></div>
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Cantidad comprada</label>
+              <input type="number" id="sp-c-cant" class="sp-gp-input" min="0.001" step="any" value="1" />
+            </div>
+            <div>
+              <label class="sp-gp-lbl">Costo unitario ($)</label>
+              <input type="number" id="sp-c-costo" class="sp-gp-input" min="0" step="0.01" placeholder="0.00" />
+            </div>
+            <div style="grid-column:span 2;">
+              <label class="sp-gp-lbl">Observación / detalle (opcional)</label>
+              <input type="text" id="sp-c-obs" class="sp-gp-input" placeholder="Ej: compra sin factura, reposición proveedor..." />
+            </div>
+            <div style="grid-column:span 2;display:flex;align-items:center;padding-top:4px;">
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--gp-text);cursor:pointer;">
+                <input type="checkbox" id="sp-c-sumar-stock" checked /> Sumar esta cantidad al stock del inventario
+              </label>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="sp-gp-btn-sec" id="sp-c-cancelar">Cancelar</button>
+            <button type="button" class="sp-gp-btn-add" id="sp-c-guardar">Guardar compra</button>
+          </div>
+        </div>
+
+        ${ingresos.length ? `
+          <table class="sp-gp-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Cajero</th>
+                <th>Motivo / Observación</th>
+                <th>Producto</th>
+                <th style="text-align:center;">Stock</th>
+                <th style="text-align:right;">Cant.</th>
+                <th style="text-align:right;">Costo unit.</th>
+                <th style="text-align:right;">Total</th>
+                <th style="text-align:center;">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ingresos.map(c => {
+                const motObs = (c.motivo || 'Ingreso de stock') + (c.observacion ? ` (${c.observacion})` : '');
+                return `
+                  <tr>
+                    <td>${escHtml(c.fecha || '')}${c.hora ? ' · ' + escHtml(c.hora) : ''}</td>
+                    <td><strong>👤 ${escHtml(c.cajero || 'Sistema')}</strong></td>
+                    <td>${escHtml(motObs)}</td>
+                    <td><strong>${escHtml(c.codigo || '')}</strong> · ${escHtml(c.producto || '')}</td>
+                    <td style="text-align:center;font-size:12px;color:var(--gp-muted);">${Number(c.stockAnterior ?? 0)} → <strong style="color:${oscuro ? '#34d399' : '#059669'};">${Number(c.stockNuevo ?? 0)}</strong></td>
+                    <td style="text-align:right;font-weight:700;">+${Number(c.cantidad || 0)}</td>
+                    <td style="text-align:right;">${fmtMoneda(c.costoUnitario)}</td>
+                    <td style="text-align:right;font-weight:800;color:${oscuro ? '#34d399' : '#059669'};">${fmtMoneda(c.costoTotal)}</td>
+                    <td style="text-align:center;"><button type="button" class="sp-gp-del" data-del-compra="${escHtml(c.id || '')}">Borrar</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        ` : `<div class="sp-gp-empty">No hay compras ni reposiciones de mercadería registradas en este período.</div>`}
+      `;
+
+      estadoGP.prodCodigoSelComp = '';
+      const inpProdComp = document.getElementById('sp-c-prod');
+      const ddProdComp = document.getElementById('sp-c-prod-dd');
+
+      function mostrarSugerenciasProdComp(filtro) {
+        const q = String(filtro || '').trim().toLowerCase();
+        const coincidencias = prodCatalogo.filter(pr => {
+          if (!pr) return false;
+          if (!q) return true;
+          const cod = String(pr.codigo || '').toLowerCase();
+          const desc = String(pr.descripcion || pr.desc || pr.nombre || pr.detalle || pr.articulo || '').toLowerCase();
+          return cod.includes(q) || desc.includes(q);
+        }).slice(0, 40);
+
+        if (!coincidencias.length) {
+          ddProdComp.innerHTML = `<div class="sp-gp-prod-item" style="color:var(--gp-muted);cursor:default;">Sin coincidencias en el catálogo</div>`;
+        } else {
+          ddProdComp.innerHTML = coincidencias.map(pr => {
+            const desc = pr.descripcion || pr.desc || pr.nombre || pr.detalle || pr.articulo || '';
+            const costo = Number(pr.costo || 0);
+            const stock = Number(pr.stock || 0);
+            return `<div class="sp-gp-prod-item" data-cod="${escHtml(pr.codigo)}" data-desc="${escHtml(desc)}" data-costo="${costo}" data-stock="${stock}">
+              <div><strong>${escHtml(pr.codigo)}</strong> · ${escHtml(desc)}</div>
+              <div style="white-space:nowrap;font-size:12px;color:var(--gp-muted);">Stock: <strong>${stock}</strong> · Costo: <strong>${fmtMoneda(costo)}</strong></div>
+            </div>`;
+          }).join('');
+        }
+        ddProdComp.classList.add('abierto');
+
+        ddProdComp.querySelectorAll('[data-cod]').forEach(item => {
+          item.addEventListener('mousedown', ev => {
+            ev.preventDefault();
+            estadoGP.prodCodigoSelComp = item.dataset.cod;
+            inpProdComp.value = `${item.dataset.cod} - ${item.dataset.desc}`;
+            document.getElementById('sp-c-costo').value = Number(item.dataset.costo || 0);
+            estadoGP.prodStockSelComp = Number(item.dataset.stock || 0); if (typeof actualizarPreviewStockComp === 'function') actualizarPreviewStockComp();
+            ddProdComp.classList.remove('abierto');
+          });
+        });
+      }
+
+      estadoGP.prodStockSelComp = null;
+      function actualizarPreviewStockComp() {
+        const box = document.getElementById('sp-c-stock-preview');
+        const elAct = document.getElementById('sp-c-stock-act');
+        const elFin = document.getElementById('sp-c-stock-fin');
+        if (!box || !elAct || !elFin) return;
+        if (!estadoGP.prodCodigoSelComp || estadoGP.prodStockSelComp === null) { box.style.display = 'none'; return; }
+        const cant = parseFloat(document.getElementById('sp-c-cant')?.value || 0) || 0;
+        const sumar = document.getElementById('sp-c-sumar-stock')?.checked !== false;
+        const act = Number(estadoGP.prodStockSelComp || 0);
+        const fin = sumar ? +(act + cant).toFixed(3) : act;
+        elAct.textContent = act;
+        elFin.textContent = fin;
+        box.style.display = 'block';
+      }
+      document.getElementById('sp-c-cant')?.addEventListener('input', actualizarPreviewStockComp);
+      document.getElementById('sp-c-sumar-stock')?.addEventListener('change', actualizarPreviewStockComp);
+      inpProdComp.addEventListener('focus', () => mostrarSugerenciasProdComp(inpProdComp.value));
+      inpProdComp.addEventListener('input', () => {
+        estadoGP.prodCodigoSelComp = ''; estadoGP.prodStockSelComp = null; actualizarPreviewStockComp();
+        mostrarSugerenciasProdComp(inpProdComp.value);
+      });
+      inpProdComp.addEventListener('blur', () => setTimeout(() => ddProdComp.classList.remove('abierto'), 150));
+
+      document.getElementById('sp-gp-filtro-mot-comp').addEventListener('change', e => { estadoGP.categoria = e.target.value; renderizarGP(); });
+      document.getElementById('sp-gp-buscar-comp').addEventListener('input', e => {
+        estadoGP.busqueda = e.target.value;
+        const q = estadoGP.busqueda.toLowerCase();
+        let vis = 0;
+        cont.querySelectorAll('tbody tr').forEach(tr => {
+          const ok = !q || tr.textContent.toLowerCase().includes(q);
+          tr.style.display = ok ? '' : 'none';
+          if (ok) vis++;
+        });
+        const headSpan = cont.querySelector('.sp-gp-box-head span');
+        if (headSpan) headSpan.textContent = `🛒 Compras y reposiciones de stock (${vis})`;
+      });
+
+      document.getElementById('sp-gp-toggle-comp').addEventListener('click', () => {
+        document.getElementById('sp-gp-form-compra').classList.toggle('abierto');
+      });
+      document.getElementById('sp-c-cancelar').addEventListener('click', () => {
+        document.getElementById('sp-gp-form-compra').classList.remove('abierto');
+      });
+
+      document.getElementById('sp-c-guardar').addEventListener('click', () => {
+        const fecha = document.getElementById('sp-c-fecha').value || isoHoy();
+        const motivo = document.getElementById('sp-c-motivo').value;
+        const prodTxt = inpProdComp.value.trim();
+        const cant = parseFloat(document.getElementById('sp-c-cant').value);
+        const costoUnit = parseFloat(document.getElementById('sp-c-costo').value);
+        const obs = (document.getElementById('sp-c-obs').value || '').trim();
+        const sumarStock = document.getElementById('sp-c-sumar-stock').checked;
+
+        if (!prodTxt) { alert('Indicá o seleccioná el producto comprado.'); return; }
+        if (!Number.isFinite(cant) || cant <= 0) { alert('Ingresá una cantidad válida.'); return; }
+        if (!Number.isFinite(costoUnit) || costoUnit < 0) { alert('Ingresá un costo unitario válido.'); return; }
+
+        const cod = estadoGP.prodCodigoSelComp || prodTxt.split(' - ')[0].trim();
+        const nombreLimpio = prodTxt.includes(' - ') ? prodTxt.split(' - ').slice(1).join(' - ').trim() : prodTxt;
+        let stockAnt = 0;
+        let stockNvo = 0;
+
+        if (typeof spGet === 'function' && typeof spSet === 'function' && typeof SP_KEYS !== 'undefined') {
+          const cat = spGet(SP_KEYS.PRODUCTOS) || [];
+          const idx = cat.findIndex(pr => String(pr.codigo) === cod);
+          if (idx >= 0) {
+            stockAnt = Number(cat[idx].stock || 0);
+            stockNvo = sumarStock ? +(stockAnt + cant).toFixed(3) : stockAnt;
+            if (sumarStock) {
+              cat[idx].stock = stockNvo;
+              spSet(SP_KEYS.PRODUCTOS, cat);
+              if (typeof renderizarProductos === 'function') renderizarProductos();
+            }
+          }
+        }
+
+        const histStock = leerLista('sp_historial_stock_v1');
+        histStock.unshift({
+          id: 'STK-' + Date.now(),
+          fecha,
+          hora: new Date().toTimeString().slice(0, 8),
+          cajero: usuarioActivoGP(),
+          codigo: cod,
+          producto: nombreLimpio,
+          tipo: 'INGRESO',
+          cantidad: cant,
+          stockAnterior: stockAnt,
+          stockNuevo: stockNvo,
+          motivo,
+          observacion: obs,
+          costoUnitario: +costoUnit.toFixed(2),
+          costoTotal: +(cant * costoUnit).toFixed(2)
+        });
+        guardarLista('sp_historial_stock_v1', histStock);
+        renderizarGP();
+      });
+
+      cont.querySelectorAll('[data-del-compra]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idDel = btn.getAttribute('data-del-compra');
+          if (!idDel) return;
+          const item = leerLista('sp_historial_stock_v1').find(x => String(x.id || '') === String(idDel));
+          const desc = item ? `${item.producto || 'Compra'} · ${item.cajero || ''} (${fmtMoneda(item.costoTotal || 0)})` : 'Registro de compra / reposición';
+          if (typeof window.spSolicitarClaveAdminGP === 'function' && !(await window.spSolicitarClaveAdminGP(desc))) return;
+          const actMov = leerLista('sp_historial_stock_v1').filter(x => String(x.id || '') !== String(idDel));
+          guardarLista('sp_historial_stock_v1', actMov);
+          renderizarGP();
+        });
+      });
+    }
+  }
+
+  function exportarExcelGP() {
+    const desde = estadoGP.desde;
+    const hasta = estadoGP.hasta;
+    const gastos = obtenerGastosCombinados(desde, hasta);
+    const perdidas = leerLista(KEY_PERDIDAS).filter(p => enRango(p.fecha, desde, hasta));
+    const lineas = ['Tipo;Fecha;Categoria/Motivo;Detalle/Producto;Cantidad;Importe'];
+    gastos.forEach(g => lineas.push(`GASTO;${g.fecha};"${String(g.categoria).replace(/"/g, '""')}";"${String(g.concepto).replace(/"/g, '""')}";1;${Number(g.monto || 0).toFixed(2).replace('.', ',')}`));
+    perdidas.forEach(p => lineas.push(`PERDIDA;${p.fecha};"${String(p.motivo).replace(/"/g, '""')}";"${String(p.producto).replace(/"/g, '""')}";${String(p.cantidad).replace('.', ',')};${Number(p.costoTotal || 0).toFixed(2).replace('.', ',')}`));
+
+    const blob = new Blob(['\uFEFF' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Gastos_y_Perdidas_${desde}_a_${hasta}.csv`;
+    a.click();
+  }
+
+  window.spAbrirGastosPerdidas = function () {
+    asegurarModalGP();
+    if (!estadoGP.desde || !estadoGP.hasta) {
+      const r = calcularRangoPreset(estadoGP.preset);
+      estadoGP.desde = r.desde;
+      estadoGP.hasta = r.hasta;
+    }
+    document.getElementById('sp-gp-desde').value = estadoGP.desde;
+    document.getElementById('sp-gp-hasta').value = estadoGP.hasta;
+    renderizarGP();
+    document.getElementById('sp-gp-overlay').classList.add('abierto');
+  };
+
+  function spRangoActivoReporteMensual() {
+    const periodo = document.getElementById('filtro-periodo-rentabilidad')?.value || 'mes';
+    const inputMes = document.getElementById('filtro-mes-corte');
+    const inputFecha = document.getElementById('filtro-fecha-rentabilidad');
+    const hoy = isoHoy();
+    const fechaBase = periodo === 'mes'
+      ? ((inputMes && inputMes.value ? inputMes.value : hoy.slice(0, 7)) + '-01')
+      : (inputFecha && inputFecha.value ? inputFecha.value : hoy);
+
+    if (typeof spRangoPeriodoRentabilidad === 'function') {
+      const r = spRangoPeriodoRentabilidad(periodo, fechaBase);
+      if (r && r.desde && r.hasta) return { desde: r.desde, hasta: r.hasta };
+    }
+    const ym = fechaBase.slice(0, 7);
+    const [y, m] = ym.split('-').map(Number);
+    const ultDia = new Date(y, m, 0).getDate();
+    return { desde: `${ym}-01`, hasta: `${ym}-${String(ultDia).padStart(2, '0')}` };
+  }
+
+  function spRenderResumenGastosEnReporteMensual() {
+    const contReporte = document.getElementById('resultado-corte-mensual');
+    if (!contReporte) return;
+
+    const { desde, hasta } = spRangoActivoReporteMensual();
+    const cajSel = (document.getElementById('filtro-cajero-rentabilidad')?.value || '').trim();
+    const esTodosCaj = !cajSel || cajSel === '__TODOS__' || cajSel.toLowerCase() === 'todos';
+    const gastosLista = obtenerGastosCombinados(desde, hasta).filter(g => esTodosCaj || coincideCajeroGP(g.cajero, cajSel));
+    const perdidasLista = leerLista(KEY_PERDIDAS).filter(p => enRango(p.fecha, desde, hasta) && (esTodosCaj || coincideCajeroGP(p.cajero || p.usuario, cajSel)));
+
+    const totalGastos = +gastosLista.reduce((s, g) => s + Number(g.monto || 0), 0).toFixed(2);
+    const totalPerdidas = +perdidasLista.reduce((s, p) => s + Number(p.costoTotal || 0), 0).toFixed(2);
+
+    // Leer Ganancia Bruta que ya calculó el Reporte Mensual en pantalla
+    let gananciaBruta = 0;
+    const tarjetas = Array.from(contReporte.querySelectorAll('div, article, section'));
+    for (const el of tarjetas) {
+      const txt = (el.textContent || '').trim();
+      if (/^GANANCIA BRUTA\b/i.test(txt)) {
+        const m = txt.match(/\$\s*([0-9.,-]+)/);
+        if (m) {
+          const num = parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
+          if (Number.isFinite(num)) { gananciaBruta = num; break; }
+        }
+      }
+    }
+
+    const gananciaNeta = +(gananciaBruta - totalGastos - totalPerdidas).toFixed(2);
+    const oscuro = document.body.classList.contains('dark-theme') || document.body.classList.contains('dark') || esModoOscuroGP();
+
+    let box = document.getElementById('sp-rm-gastos-perdidas-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'sp-rm-gastos-perdidas-box';
+    }
+
+    const bgCard = oscuro ? '#131f33' : '#f8fafc';
+    const bdCard = oscuro ? '#243552' : '#cbd5e1';
+    const subCol = oscuro ? '#94a3b8' : '#475569';
+    const colGasto = oscuro ? '#fb7185' : '#e11d48';
+    const colPerd = oscuro ? '#fbbf24' : '#d97706';
+    const colNeta = gananciaNeta < 0 ? (oscuro ? '#fb7185' : '#dc2626') : (oscuro ? '#34d399' : '#059669');
+
+    box.style.cssText = 'margin:14px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;';
+    box.innerHTML = `
+      <div style="background:${bgCard};border:1px solid ${bdCard};border-radius:12px;padding:14px 16px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:.05em;color:${subCol};text-transform:uppercase;">- GASTOS DEL PERÍODO (${gastosLista.length})</div>
+        <div style="font-size:24px;font-weight:800;color:${colGasto};margin-top:4px;">${fmtMoneda(totalGastos)}</div>
+        <div style="font-size:11.5px;color:${subCol};margin-top:2px;">gastos cargados y salidas de caja</div>
+      </div>
+      <div style="background:${bgCard};border:1px solid ${bdCard};border-radius:12px;padding:14px 16px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:.05em;color:${subCol};text-transform:uppercase;">- PÉRDIDAS DE MERCADERÍA (${perdidasLista.length})</div>
+        <div style="font-size:24px;font-weight:800;color:${colPerd};margin-top:4px;">${fmtMoneda(totalPerdidas)}</div>
+        <div style="font-size:11.5px;color:${subCol};margin-top:2px;">roturas, vencidos y faltantes a costo</div>
+      </div>
+      <div style="background:${bgCard};border:1.5px solid ${colNeta};border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div style="font-size:11px;font-weight:800;letter-spacing:.05em;color:${subCol};text-transform:uppercase;">= GANANCIA NETA REAL</div>
+          <div style="font-size:24px;font-weight:800;color:${colNeta};margin-top:4px;">${fmtMoneda(gananciaNeta)}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;gap:8px;">
+          <span style="font-size:11.5px;color:${subCol};">bruta menos gastos y pérdidas</span>
+          <button type="button" onclick="spAbrirGastosPerdidas()" style="background:#0284c7;color:#fff;border:none;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Ver / Cargar</button>
+        </div>
+      </div>
+    `;
+
+    const grafico = Array.from(contReporte.children).find(ch => (ch.textContent || '').includes('EVOLUCIÓN MENSUAL'));
+    if (grafico) {
+      contReporte.insertBefore(box, grafico);
+    } else {
+      contReporte.appendChild(box);
+    }
+  }
+
+  if (typeof window.spRenderCorteMensual === 'function' && !window.spRenderCorteMensual._spGpWrapped) {
+    const origRenderMensual = window.spRenderCorteMensual;
+    window.spRenderCorteMensual = function () {
+      const r = origRenderMensual.apply(this, arguments);
+      try { spRenderResumenGastosEnReporteMensual(); } catch (e) { console.warn('Resumen GP mensual:', e); }
+      return r;
+    };
+    window.spRenderCorteMensual._spGpWrapped = true;
+  }
+
+  window.spRangoActivoReporteMensual = spRangoActivoReporteMensual;
+  window.obtenerGastosCombinados = obtenerGastosCombinados;
+  window.coincideCajeroGP = coincideCajeroGP;
+  window.leerLista = leerLista;
+  window.spBadgesGastosPerdidasCajero = function (nombreCajero, esImpresion) {
+    try {
+      const { desde, hasta } = spRangoActivoReporteMensual();
+      const gTot = obtenerGastosCombinados(desde, hasta)
+        .filter(g => coincideCajeroGP(g.cajero, nombreCajero))
+        .reduce((s, x) => s + Number(x.monto || 0), 0);
+      const pTot = leerLista(KEY_PERDIDAS)
+        .filter(p => enRango(p.fecha, desde, hasta) && coincideCajeroGP(p.cajero || p.usuario, nombreCajero))
+        .reduce((s, x) => s + Number(x.costoTotal || 0), 0);
+      let html = '';
+      if (gTot > 0.009) {
+        const stG = esImpresion
+          ? 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#ffe4e6;color:#be123c;border:1px solid #fecdd3;'
+          : 'display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(244,63,94,0.16);color:#fb7185;border:1px solid rgba(244,63,94,0.35);';
+        html += `<span style="${stG}">Gastos: ${fmtMoneda(gTot)}</span>`;
+      }
+      if (pTot > 0.009) {
+        const stP = esImpresion
+          ? 'display:inline-block;margin-left:5px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#fef3c7;color:#b45309;border:1px solid #fde68a;'
+          : 'display:inline-block;margin-left:5px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);';
+        html += `<span style="${stP}">Pérdidas: ${fmtMoneda(pTot)}</span>`;
+      }
+      return html;
+    } catch (_) { return ''; }
+  };
+
+  window.spCerrarGastosPerdidas = function () {
+    const ov = document.getElementById('sp-gp-overlay');
+    if (ov) ov.classList.remove('abierto');
+  };
+})();
+
+// === MODAL INGRESAR / SACAR STOCK ===
+(function () {
+  if (window.spAbrirModalMovimientoStock) return;
+
+  function escS(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function cajeroActualStock() {
+    try {
+      if (typeof spCajeroActual !== 'undefined' && spCajeroActual) return String(spCajeroActual).trim();
+      const s = localStorage.getItem('sp_cajero_actual') || localStorage.getItem('sp_usuario_actual');
+      if (s) return String(s).trim();
+    } catch (_) {}
+    return 'Sistema';
+  }
+
+  function asegurarEstilosModalStock() {
+    if (document.getElementById('sp-movstock-css')) return;
+    const st = document.createElement('style');
+    st.id = 'sp-movstock-css';
+    st.textContent = `
+      #sp-movstock-overlay{position:fixed;inset:0;background:rgba(2,6,23,.78);z-index:99999;display:none;align-items:center;justify-content:center;padding:16px}
+      #sp-movstock-overlay.abierto{display:flex}
+      .sp-ms-card{width:100%;max-width:500px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:16px;padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,.28);font-family:inherit}
+      .sp-ms-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+      .sp-ms-title{font-size:20px;font-weight:800;margin:0;color:#0f172a}
+      .sp-ms-sub{font-size:13px;color:#64748b;margin:3px 0 0}
+      .sp-ms-close{background:transparent;border:none;color:#64748b;font-size:20px;cursor:pointer;padding:2px 6px}
+      .sp-ms-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#f1f5f9;padding:5px;border-radius:12px;border:1px solid #cbd5e1;margin-bottom:16px}
+      .sp-ms-tab{border:none;border-radius:9px;padding:10px;font-weight:700;font-size:14px;cursor:pointer;background:transparent;color:#475569;transition:.15s}
+      .sp-ms-tab.act-in{background:#10b981;color:#ffffff}
+      .sp-ms-tab.act-out{background:#ef4444;color:#ffffff}
+      .sp-ms-stockinfo{font-size:13px;color:#475569;margin-bottom:10px}
+      .sp-ms-stockinfo b{color:#0f172a}
+      .sp-ms-lbl{display:block;font-size:13px;font-weight:700;color:#1e293b;margin:12px 0 6px}
+      .sp-ms-inp,.sp-ms-sel{width:100%;box-sizing:border-box;background:#f8fafc;color:#0f172a;border:1.5px solid #cbd5e1;border-radius:10px;padding:10px 12px;font-size:15px;outline:none}
+      .sp-ms-inp:focus,.sp-ms-sel:focus{border-color:#0284c7;background:#ffffff}
+      .sp-ms-queda{font-size:13px;margin:8px 0 12px;color:#475569}
+      .sp-ms-motivos-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+      .sp-ms-mbtn{background:#f8fafc;color:#334155;border:1px solid #cbd5e1;border-radius:9px;padding:9px 6px;font-size:12px;font-weight:700;cursor:pointer;text-align:center}
+      .sp-ms-mbtn.sel{background:#fee2e2;border-color:#ef4444;color:#b91c1c}
+      .sp-ms-note{font-size:12px;color:#64748b;margin:10px 0 18px}
+      .sp-ms-foot{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      .sp-ms-btn{border:none;border-radius:10px;padding:11px;font-weight:700;font-size:14px;cursor:pointer}
+      .sp-ms-btn.cancel{background:#e2e8f0;color:#0f172a}
+      .sp-ms-btn.ok-in{background:#10b981;color:#ffffff}
+      .sp-ms-btn.ok-out{background:#dc2626;color:#ffffff}
+      body.dark-mode .sp-ms-card{background:#0f172a;color:#f1f5f9;border-color:#1e293b;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+      body.dark-mode .sp-ms-title{color:#ffffff}
+      body.dark-mode .sp-ms-sub,body.dark-mode .sp-ms-close,body.dark-mode .sp-ms-stockinfo,body.dark-mode .sp-ms-queda{color:#94a3b8}
+      body.dark-mode .sp-ms-tabs{background:#020617;border-color:#1e293b}
+      body.dark-mode .sp-ms-tab{color:#94a3b8}
+      body.dark-mode .sp-ms-tab.act-in{background:#10b981;color:#052e16}
+      body.dark-mode .sp-ms-stockinfo b{color:#f8fafc}
+      body.dark-mode .sp-ms-lbl{color:#e2e8f0}
+      body.dark-mode .sp-ms-inp,body.dark-mode .sp-ms-sel{background:#020617;color:#ffffff;border-color:#334155}
+      body.dark-mode .sp-ms-mbtn{background:#020617;color:#cbd5e1;border-color:#334155}
+      body.dark-mode .sp-ms-mbtn.sel{background:#450a0a;border-color:#ef4444;color:#fecaca}
+      body.dark-mode .sp-ms-btn.cancel{background:#1e293b;color:#e2e8f0}
+      body.dark-mode .sp-ms-btn.ok-in{background:#10b981;color:#052e16}
+    `;
+    document.head.appendChild(st);
+  }
+
+  window.spAbrirModalMovimientoStock = async function (codigo) {
+    if (typeof spVisorBloquearOperacion === 'function' && spVisorBloquearOperacion()) return;
+    if (typeof spTienePermiso === 'function' && !spTienePermiso('ajustarInventario')) return;
+
+    asegurarEstilosModalStock();
+    let ov = document.getElementById('sp-movstock-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'sp-movstock-overlay';
+      document.body.appendChild(ov);
+    }
+
+    const lista = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+    const prod = lista.find(p => String(p.codigo) === String(codigo));
+    if (!prod) return;
+
+    const nombreProd = prod.desc || prod.descripcion || prod.nombre || prod.codigo;
+    const stockAct = Number(prod.stock ?? 0);
+    const costoUnit = Number(prod.costo ?? prod.precioCosto ?? 0);
+    let modo = 'INGRESO';
+    let motivoSalida = 'Vencimiento';
+
+    const MOTIVOS_SALIDA = [
+      { id: 'Vencimiento', icon: '📅', perdida: true },
+      { id: 'Rotura', icon: '💔', perdida: true },
+      { id: 'Robo', icon: '🚨', perdida: true },
+      { id: 'Producto fallado', icon: '⚠️', label: 'Producto fallado', perdida: true },
+      { id: 'Otra pérdida', icon: '📦', perdida: true },
+      { id: 'No es pérdida', icon: '↩️', perdida: false }
+    ];
+
+    function render() {
+      const esIn = modo === 'INGRESO';
+      ov.innerHTML = `
+        <div class="sp-ms-card">
+          <div class="sp-ms-head">
+            <div>
+              <h3 class="sp-ms-title">${esIn ? 'Ingresar stock' : 'Sacar stock'}</h3>
+              <p class="sp-ms-sub">${escS(nombreProd)}</p>
+            </div>
+            <button type="button" class="sp-ms-close" id="sp-ms-x">✕</button>
+          </div>
+          <div class="sp-ms-tabs">
+            <button type="button" class="sp-ms-tab ${esIn ? 'act-in' : ''}" id="sp-ms-tab-in">+ Ingresar</button>
+            <button type="button" class="sp-ms-tab ${!esIn ? 'act-out' : ''}" id="sp-ms-tab-out">- Sacar</button>
+          </div>
+          <div class="sp-ms-stockinfo">Stock actual: <b>${Number(stockAct.toFixed(3))}</b></div>
+          <label class="sp-ms-lbl">${esIn ? 'Cantidad que ingresa' : 'Cantidad que sale'}</label>
+          <input type="number" step="any" min="0" class="sp-ms-inp" id="sp-ms-cant" placeholder="0" autofocus />
+          <div class="sp-ms-queda">Va a quedar en: <b id="sp-ms-res" style="color:${esIn ? '#10b981' : '#f87171'};">${Number(stockAct.toFixed(3))}</b></div>
+
+          ${esIn ? `
+            <label class="sp-ms-lbl">Motivo del ingreso</label>
+            <select class="sp-ms-sel" id="sp-ms-motivo-in">
+              <option value="Compra sin factura">Compra sin factura</option>
+              <option value="Ajuste de inventario">Ajuste de inventario</option>
+              <option value="Otro ingreso">Otro ingreso</option>
+            </select>
+          ` : `
+            <label class="sp-ms-lbl">¿Por qué sale? *</label>
+            <div class="sp-ms-motivos-grid">
+              ${MOTIVOS_SALIDA.map(m => `
+                <button type="button" class="sp-ms-mbtn ${motivoSalida === m.id ? 'sel' : ''}" data-ms-mot="${escS(m.id)}">${m.icon} ${escS(m.id)}</button>
+              `).join('')}
+            </div>
+          `}
+
+          <label class="sp-ms-lbl">${esIn ? 'Motivo / observación (opcional)' : 'Motivo / observación *'}</label>
+          <input type="text" class="sp-ms-inp" id="sp-ms-obs" placeholder="${esIn ? 'Ej: compra sin factura, reposición proveedor' : 'Ej: vencido el 28/10, se cayó la caja'}" />
+          <div class="sp-ms-note">Queda en el historial del producto, en la web y en la PC.</div>
+
+          <div class="sp-ms-foot">
+            <button type="button" class="sp-ms-btn cancel" id="sp-ms-cancel">Cancelar</button>
+            <button type="button" class="sp-ms-btn ${esIn ? 'ok-in' : 'ok-out'}" id="sp-ms-confirm">${esIn ? 'Confirmar ingreso' : 'Confirmar salida'}</button>
+          </div>
+        </div>
+      `;
+
+      const inpCant = document.getElementById('sp-ms-cant');
+      const spRes = document.getElementById('sp-ms-res');
+      inpCant.addEventListener('input', () => {
+        const q = Math.max(0, Number(inpCant.value || 0));
+        const nuevo = esIn ? (stockAct + q) : Math.max(0, stockAct - q);
+        spRes.textContent = Number(nuevo.toFixed(3));
+      });
+
+      document.getElementById('sp-ms-x').onclick = () => ov.classList.remove('abierto');
+      document.getElementById('sp-ms-cancel').onclick = () => ov.classList.remove('abierto');
+      document.getElementById('sp-ms-tab-in').onclick = () => { modo = 'INGRESO'; render(); };
+      document.getElementById('sp-ms-tab-out').onclick = () => { modo = 'SALIDA'; render(); };
+
+      ov.querySelectorAll('[data-ms-mot]').forEach(b => {
+        b.onclick = () => { motivoSalida = b.getAttribute('data-ms-mot'); render(); };
+      });
+
+      document.getElementById('sp-ms-confirm').onclick = async () => {
+        const cant = Number(inpCant.value || 0);
+        if (!(cant > 0)) { alert('Ingresá una cantidad mayor a 0.'); inpCant.focus(); return; }
+        const obs = (document.getElementById('sp-ms-obs').value || '').trim();
+        const motivoFinal = esIn ? document.getElementById('sp-ms-motivo-in').value : motivoSalida;
+        const nuevoStock = esIn ? +(stockAct + cant).toFixed(3) : +Math.max(0, stockAct - cant).toFixed(3);
+
+        const prods = spGet(SP_KEYS.PRODUCTOS) || [];
+        const idx = prods.findIndex(x => String(x.codigo) === String(codigo));
+        if (idx >= 0) {
+          prods[idx].stock = nuevoStock;
+          spSet(SP_KEYS.PRODUCTOS, prods);
+        }
+
+        const cajero = cajeroActualStock();
+        const ahora = new Date();
+        const fechaISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+        const horaStr = ahora.toTimeString().slice(0, 8);
+
+        // Registrar en historial de movimientos de stock
+        try {
+          const histStock = JSON.parse(localStorage.getItem('sp_historial_stock_v1') || '[]');
+          histStock.unshift({
+            id: 'STK-' + Date.now(),
+            fecha: fechaISO,
+            hora: horaStr,
+            cajero,
+            codigo: String(codigo),
+            producto: nombreProd,
+            tipo: esIn ? 'INGRESO' : 'SALIDA',
+            cantidad: cant,
+            stockAnterior: stockAct,
+            stockNuevo: nuevoStock,
+            motivo: motivoFinal,
+            observacion: obs
+          });
+          localStorage.setItem('sp_historial_stock_v1', JSON.stringify(histStock));
+
+          if (esIn && motivoFinal === 'Compra sin factura') {
+            const totalCompraGasto = +(cant * costoUnit).toFixed(2);
+            if (totalCompraGasto > 0) {
+              const gastosNeg = JSON.parse(localStorage.getItem('sp_gastos_negocio_v1') || '[]');
+              gastosNeg.push({
+                id: 'GAS-COMP-' + Date.now(),
+                fecha: fechaISO,
+                hora: horaStr,
+                cajero,
+                categoria: 'Compra de mercadería',
+                concepto: `Compra sin factura · +${cant} x ${codigo} · ${nombreProd}${obs ? ` (${obs})` : ''}`,
+                monto: totalCompraGasto
+              });
+              localStorage.setItem('sp_gastos_negocio_v1', JSON.stringify(gastosNeg));
+            }
+          }
+        } catch (_) {}
+
+        // Si es salida por pérdida, registrar automáticamente en Gastos-Pérdidas-Inversión
+        if (!esIn) {
+          const objMot = MOTIVOS_SALIDA.find(m => m.id === motivoSalida);
+          if (objMot && objMot.perdida) {
+            try {
+              const perdidas = JSON.parse(localStorage.getItem('sp_perdidas_mercaderia_v1') || '[]');
+              perdidas.push({
+                id: 'PER-' + Date.now(),
+                fecha: fechaISO,
+                hora: horaStr,
+                cajero,
+                motivo: motivoSalida + (obs ? ` (${obs})` : ''),
+                codigo: String(codigo),
+                producto: `${codigo} · ${nombreProd}`,
+                cantidad: cant,
+                costoUnitario: +costoUnit.toFixed(2),
+                costoTotal: +(cant * costoUnit).toFixed(2)
+              });
+              localStorage.setItem('sp_perdidas_mercaderia_v1', JSON.stringify(perdidas));
+
+      // Registrar en Consumo de Usuarios (F4) a precio de costo
+      consUsr.unshift({
+        id: 'CP-' + Date.now(),
+        usuarioId: ctaObj ? ctaObj.id : '',
+        usuario: usrFinal,
+        fechaISO,
+        hora: horaStr,
+        nota: obs,
+        cajero: typeof spCajeroActual === 'string' && spCajeroActual ? spCajeroActual : usrFinal,
+        totalVenta,
+        costoTotal: totalCosto,
+        total: totalCosto,
+        items: itemsDetalle.map(d => ({
+          codigo: d.codigo,
+          nombre: d.nombre,
+          desc: d.nombre,
+          cantidad: d.cant,
+          precio: d.costoUnit,
+          costo: d.costoUnit,
+          precioVenta: +(d.subtotalVenta / (d.cant || 1)).toFixed(2),
+          subtotal: d.costoTotal,
+          importe: d.costoTotal,
+          total: d.costoTotal
+        }))
+      });
+      if (typeof spSet === 'function') spSet('sp_consumos_propios_v1', consUsr);
+      localStorage.setItem('sp_consumos_propios_v1', JSON.stringify(consUsr));
+      if (typeof spSyncProgramarSubida === 'function') spSyncProgramarSubida(20);
+      try { window.dispatchEvent(new Event('sp-forzar-sync-consumo')); } catch (_) {}
+      if (typeof window.spRenderConsumosCuentas === 'function') window.spRenderConsumosCuentas();
+            } catch (_) {}
+          }
+        }
+
+        // Alerta al administrador si está activa
+        try {
+          if (typeof window.spRegistrarAlertaAdmin === 'function') {
+            window.spRegistrarAlertaAdmin(
+              'alertaModificarStock',
+              `${esIn ? 'Ingreso' : 'Salida'} de stock: ${nombreProd}`,
+              `Cant: ${esIn ? '+' : '-'}${cant} · Stock: ${stockAct} → ${nuevoStock} · Motivo: ${motivoFinal}${obs ? ' (' + obs + ')' : ''}`,
+              {},
+              cajero
+            );
+          }
+        } catch (_) {}
+
+        if (typeof spRenderProductos === 'function') spRenderProductos();
+        if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') {
+          try { await spSyncGuardarRemoto(spSyncPayloadLocal(), true); } catch (_) {}
+        }
+        ov.classList.remove('abierto');
+      };
+
+      setTimeout(() => inpCant.focus(), 30);
+    }
+
+    ov.onclick = e => { if (e.target === ov) ov.classList.remove('abierto'); };
+    ov.classList.add('abierto');
+    render();
+  };
+})();
+
+// === MODAL MOVIMIENTOS DE STOCK POR PRODUCTO ===
+(function () {
+  if (window.spAbrirHistorialStockProducto) return;
+
+  function escH(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function fmtFechaCorta(iso, hora) {
+    const p = String(iso || '').split('-');
+    const f = p.length === 3 ? `${p[2]}/${p[1]}/${p[0].slice(-2)}` : String(iso || '');
+    const hRaw = String(hora || '').trim();
+    const h = hRaw.endsWith(':') ? ('0' + hRaw.slice(0, -1)) : hRaw.slice(0, 5);
+    return h ? `${f}, ${h}` : f;
+  }
+
+  window.spAbrirHistorialStockProducto = function (codigo) {
+    let ov = document.getElementById('sp-histstock-overlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'sp-histstock-overlay';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.78);z-index:99999;display:none;align-items:center;justify-content:center;padding:16px;';
+      document.body.appendChild(ov);
+    }
+
+    const prods = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+    const prod = prods.find(x => String(x.codigo) === String(codigo));
+    const nombreProd = prod ? (prod.desc || prod.descripcion || prod.nombre || codigo) : codigo;
+
+    let verTodo = false;
+
+    function obtenerMovimientosProducto() {
+      const codStr = String(codigo);
+      const directos = (JSON.parse(localStorage.getItem('sp_historial_stock_v1') || '[]') || [])
+        .filter(m => String(m.codigo) === codStr)
+        .map(m => ({
+          ts: Number(String(m.id || '').replace(/\D/g, '')) || 0,
+          fechaHora: fmtFechaCorta(m.fecha, m.hora),
+          tipo: m.tipo === 'INGRESO' ? 'Ingreso' : 'Salida',
+          esIngreso: m.tipo === 'INGRESO',
+          cantidad: Number(m.cantidad || 0),
+          antes: m.stockAnterior != null ? Number(m.stockAnterior) : '—',
+          despues: m.stockNuevo != null ? Number(m.stockNuevo) : '—',
+          usuario: `${m.cajero || 'Sistema'} · PC`,
+          motivo: [m.motivo, m.observacion].filter(Boolean).join(' · ') || '—'
+        }));
+
+      let ventasMov = [];
+      try {
+        const ventas = typeof spGet === 'function' ? (spGet(SP_KEYS.VENTAS) || []) : JSON.parse(localStorage.getItem('sp_ventas') || '[]');
+        (Array.isArray(ventas) ? ventas : []).forEach(v => {
+          if (!v || v.anulada) return;
+          const items = Array.isArray(v.items) ? v.items : [];
+          items.forEach(it => {
+            if (it && String(it.codigo) === codStr) {
+              const fIso = String(v.fechaISO || v.fecha || '').slice(0, 10);
+              const hStr = v.hora || (String(v.fechaISO || '').match(/\d{2}:\d{2}/) || [''])[0];
+              ventasMov.push({
+                ts: new Date(v.fechaISO || v.fecha || 0).getTime() || 0,
+                fechaHora: fmtFechaCorta(fIso, hStr),
+                tipo: 'Venta',
+                esIngreso: false,
+                cantidad: Number(it.cantidad || 1),
+                antes: '—',
+                despues: '—',
+                usuario: `${v.cajero || v.usuario || 'Cajero'} · PC`,
+                motivo: v.numero ? `Ticket #${v.numero}` : 'Venta POS'
+              });
+            }
+          });
+        });
+      } catch (_) {}
+
+      const combinados = [...directos, ...ventasMov].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      let cursor = prod ? Number(prod.stock ?? 0) : null;
+      combinados.forEach(m => {
+        if (m.antes !== '—' && m.despues !== '—') {
+          cursor = Number(m.antes);
+        } else if (cursor !== null && !isNaN(cursor)) {
+          const desp = +cursor.toFixed(3);
+          const ant = m.esIngreso ? +(desp - m.cantidad).toFixed(3) : +(desp + m.cantidad).toFixed(3);
+          m.antes = ant;
+          m.despues = desp;
+          cursor = ant;
+        }
+      });
+      return combinados;
+    }
+
+    function render() {
+      const todos = obtenerMovimientosProducto();
+      const lista = verTodo ? todos : todos.slice(0, 8);
+      const oscH = document.body.classList.contains('dark-mode');
+
+      ov.innerHTML = `
+        <div style="width:100%;max-width:780px;background:${oscH ? '#0f172a' : '#ffffff'};color:${oscH ? '#f1f5f9' : '#0f172a'};border:1px solid ${oscH ? '#1e293b' : '#cbd5e1'};border-radius:16px;padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,.35);">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+            <div>
+              <h3 style="margin:0;font-size:20px;font-weight:800;color:${oscH ? '#fff' : '#0f172a'};">Movimientos de stock</h3>
+              <p style="margin:4px 0 0;font-size:13px;color:#64748b;">${escH(nombreProd)} · ${escH(codigo)}</p>
+            </div>
+            <button type="button" id="sp-hs-cerrar" style="background:transparent;border:none;color:#64748b;font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
+          </div>
+
+          <div style="max-height:360px;overflow-y:auto;border:1px solid ${oscH ? '#1e293b' : '#cbd5e1'};border-radius:10px;">
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead>
+                <tr style="background:${oscH ? '#020617' : '#f1f5f9'};color:${oscH ? '#94a3b8' : '#475569'};font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid ${oscH ? '#1e293b' : '#cbd5e1'};">
+                  <th style="padding:10px 12px;text-align:left;">Fecha</th>
+                  <th style="padding:10px 12px;text-align:left;">Tipo</th>
+                  <th style="padding:10px 12px;text-align:right;">Cantidad</th>
+                  <th style="padding:10px 12px;text-align:center;">Antes → Después</th>
+                  <th style="padding:10px 12px;text-align:left;">Usuario / PC</th>
+                  <th style="padding:10px 12px;text-align:left;">Motivo / Observación</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${lista.length ? lista.map(m => `
+                  <tr style="border-bottom:1px solid ${oscH ? '#1e293b' : '#e2e8f0'};">
+                    <td style="padding:10px 12px;color:${oscH ? '#cbd5e1' : '#334155'};white-space:nowrap;">${escH(m.fechaHora)}</td>
+                    <td style="padding:10px 12px;font-weight:700;color:${oscH ? '#f8fafc' : '#0f172a'};">${escH(m.tipo)}</td>
+                    <td style="padding:10px 12px;text-align:right;font-weight:800;color:${m.esIngreso ? (oscH ? '#10b981' : '#059669') : (oscH ? '#f87171' : '#dc2626')};">${m.esIngreso ? '+' : '-'}${escH(m.cantidad)}</td>
+                    <td style="padding:10px 12px;text-align:center;color:#64748b;">${escH(m.antes)} → <b style="color:${oscH ? '#e2e8f0' : '#0f172a'};">${escH(m.despues)}</b></td>
+                    <td style="padding:10px 12px;color:${oscH ? '#cbd5e1' : '#334155'};white-space:nowrap;">${escH(m.usuario)}</td>
+                    <td style="padding:10px 12px;color:${oscH ? '#e2e8f0' : '#0f172a'};">${escH(m.motivo)}</td>
+                  </tr>
+                `).join('') : `
+                  <tr><td colspan="6" style="padding:24px;text-align:center;color:#64748b;">Todavía no hay movimientos registrados para este artículo.</td></tr>
+                `}
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#64748b;">
+            <div>
+              Mostrando ${lista.length} de ${todos.length} movimiento(s)
+              ${todos.length > 8 && !verTodo ? ` · <a href="#" id="sp-hs-vertodo" style="color:${oscH ? '#38bdf8' : '#0284c7'};font-weight:700;text-decoration:none;">Ver el historial completo</a>` : ''}
+            </div>
+            <button type="button" id="sp-hs-btn-ok" style="background:${oscH ? '#1e293b' : '#f1f5f9'};color:${oscH ? '#f1f5f9' : '#0f172a'};border:1px solid ${oscH ? '#334155' : '#cbd5e1'};border-radius:8px;padding:7px 14px;font-weight:700;cursor:pointer;">Cerrar</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('sp-hs-cerrar').onclick = () => ov.style.display = 'none';
+      document.getElementById('sp-hs-btn-ok').onclick = () => ov.style.display = 'none';
+      const btnTodo = document.getElementById('sp-hs-vertodo');
+      if (btnTodo) btnTodo.onclick = e => { e.preventDefault(); verTodo = true; render(); };
+    }
+
+    ov.onclick = e => { if (e.target === ov) ov.style.display = 'none'; };
+    ov.style.display = 'flex';
+    render();
+  };
+})();
+
+// === MODAL CONSUMO PROPIO DESDE VENTAS (F1) ===
+(function () {
+  if (window.spAbrirModalConsumoPropio) return;
+
+  function escC(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function fmtC(n) {
+    return '$' + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  window.spAbrirModalConsumoPropio = function () {
+    if (typeof spVisorBloquearOperacion === 'function' && spVisorBloquearOperacion()) return;
+
+    const carrito = (typeof spCarrito !== 'undefined' && Array.isArray(spCarrito)) ? spCarrito : [];
+    if (!carrito.length) {
+      if (typeof spNotificar === 'function') spNotificar('Agregá primero uno o más productos al ticket para registrar Consumo propio.', 'warning');
+      else alert('Agregá primero uno o más productos al ticket para registrar Consumo propio.');
+      return;
+    }
+
+    const usuarios = (typeof spGet === 'function' ? (spGet(SP_KEYS.USUARIOS) || []) : JSON.parse(localStorage.getItem('sp_usuarios') || '[]'))
+      .filter(u => u && u.usuario);
+    if (!usuarios.length) {
+      alert('No se encontraron usuarios registrados.');
+      return;
+    }
+
+    const prodsCat = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+    const itemsDetalle = carrito.map(it => {
+      const cod = String(it.codigo || '');
+      const prodObj = prodsCat.find(p => String(p.codigo) === cod);
+      const nombre = it.desc || it.descripcion || it.nombre || (prodObj && (prodObj.desc || prodObj.descripcion || prodObj.nombre)) || cod || 'Artículo';
+      const cant = Number(it.cantidad || 1);
+      const precioVenta = Number(it.precio ?? (prodObj && prodObj.precio) ?? 0);
+      const costoUnit = Number(it.costo ?? (prodObj && (prodObj.costo ?? prodObj.precioCosto)) ?? 0);
+      return {
+        codigo: cod,
+        nombre,
+        cant,
+        subtotalVenta: +(cant * precioVenta).toFixed(2),
+        costoUnit: +costoUnit.toFixed(2),
+        costoTotal: +(cant * costoUnit).toFixed(2)
+      };
+    });
+
+    const totalVenta = +itemsDetalle.reduce((s, x) => s + x.subtotalVenta, 0).toFixed(2);
+    const totalCosto = +itemsDetalle.reduce((s, x) => s + x.costoTotal, 0).toFixed(2);
+
+    const prev = document.getElementById('sp-consumo-overlay');
+    if (prev) prev.remove();
+
+    const osc = document.body.classList.contains('dark-mode');
+    const ov = document.createElement('div');
+    ov.id = 'sp-consumo-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.78);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+
+    let usuarioSel = String((typeof spCajeroActual !== 'undefined' && spCajeroActual) ? spCajeroActual : usuarios[0].usuario);
+    if (!usuarios.some(u => String(u.usuario).toLowerCase() === usuarioSel.toLowerCase())) {
+      usuarioSel = String(usuarios[0].usuario);
+    }
+
+    ov.innerHTML = `
+      <div style="width:100%;max-width:520px;background:${osc ? '#0f172a' : '#ffffff'};color:${osc ? '#f1f5f9' : '#0f172a'};border:1px solid ${osc ? '#334155' : '#cbd5e1'};border-radius:16px;padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,.45);font-family:inherit;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0;font-size:20px;font-weight:800;color:${osc ? '#fff' : '#0f172a'};">☕ Consumo propio de usuario</h3>
+            <p style="margin:3px 0 0;font-size:13px;color:#64748b;">Descuenta stock y carga el importe a precio de costo a la cuenta del usuario.</p>
+          </div>
+          <button type="button" id="sp-cp-x" style="background:transparent;border:none;color:#64748b;font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
+        </div>
+
+        <div style="max-height:145px;overflow-y:auto;background:${osc ? '#020617' : '#f8fafc'};border:1px solid ${osc ? '#1e293b' : '#e2e8f0'};border-radius:10px;padding:8px 12px;margin-bottom:14px;font-size:12.5px;">
+          ${itemsDetalle.map(x => `
+            <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid ${osc ? '#1e293b' : '#e2e8f0'};">
+              <span><b>${x.cant}×</b> ${escC(x.nombre)}</span>
+              <span style="white-space:nowrap;color:${osc ? '#fbbf24' : '#b45309'};font-weight:700;">Costo: ${fmtC(x.costoTotal)}</span>
+            </div>
+          `).join('')}
+          <div style="display:flex;justify-content:space-between;padding-top:6px;font-weight:800;font-size:13px;">
+            <span style="color:#64748b;">Costo ref.: ${fmtC(totalCosto)}</span>
+            <span style="color:${osc ? '#fbbf24' : '#d97706'};">Total a cuenta (Precio público): ${fmtC(totalVenta)}</span>
+          </div>
+        </div>
+
+        <label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:${osc ? '#e2e8f0' : '#1e293b'};">1. Seleccioná el usuario (desde Admin hasta último cajero) *</label>
+        <div id="sp-cp-users" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:135px;overflow-y:auto;margin-bottom:14px;">
+          ${usuarios.map(u => {
+            const nomU = String(u.usuario);
+            const subU = u.nombreCompleto && u.nombreCompleto !== nomU ? u.nombreCompleto : (typeof spEsCuentaAdministrador === 'function' && spEsCuentaAdministrador(u) ? 'Administrador' : 'Cajero');
+            const act = nomU.toLowerCase() === usuarioSel.toLowerCase();
+            return `
+              <button type="button" data-cp-user="${escC(nomU)}" style="text-align:left;padding:8px 10px;border-radius:10px;cursor:pointer;border:1.5px solid ${act ? '#f59e0b' : (osc ? '#334155' : '#cbd5e1')};background:${act ? (osc ? 'rgba(245,158,11,.18)' : '#fef3c7') : (osc ? '#020617' : '#f8fafc')};color:${osc ? '#f8fafc' : '#0f172a'};">
+                <div style="font-weight:800;font-size:13px;">👤 ${escC(nomU)}</div>
+                <div style="font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escC(subU)}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <label for="sp-cp-clave" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:${osc ? '#e2e8f0' : '#1e293b'};">2. Contraseña de <span id="sp-cp-usr-lbl" style="color:#f59e0b;">${escC(usuarioSel)}</span> *</label>
+        <input type="password" id="sp-cp-clave" autocomplete="new-password" placeholder="Ingresá la contraseña de ${escC(usuarioSel)}..." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;font-size:15px;outline:none;border:1.5px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#020617' : '#f8fafc'};color:${osc ? '#fff' : '#0f172a'};" />
+        <div id="sp-cp-disp-banner" style="display:none;margin-top:8px;padding:9px 12px;border-radius:9px;background:#020617;border:1px solid #1e293b;font-size:13px;"></div>
+
+        <label for="sp-cp-obs" style="display:block;font-size:12.5px;font-weight:700;margin:10px 0 5px;color:${osc ? '#cbd5e1' : '#334155'};">Nota / detalle (opcional)</label>
+        <input type="text" id="sp-cp-obs" placeholder="Ej: merienda turno tarde, botella de agua..." style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;font-size:13.5px;outline:none;border:1.5px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#020617' : '#f8fafc'};color:${osc ? '#fff' : '#0f172a'};" />
+
+        <div id="sp-cp-err" style="min-height:18px;margin-top:6px;font-size:12.5px;font-weight:700;color:#ef4444;"></div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+          <button type="button" id="sp-cp-cancel" style="padding:10px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#1e293b' : '#f1f5f9'};color:${osc ? '#e2e8f0' : '#0f172a'};">Cancelar</button>
+          <button type="button" id="sp-cp-ok" style="padding:10px;border-radius:10px;border:none;background:#d97706;color:#fff;font-weight:800;font-size:14px;cursor:pointer;">✓ Cargar consumo</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(ov);
+
+    const cerrar = () => { document.removeEventListener('keydown', onKey); ov.remove(); };
+    const onKey = e => { if (e.key === 'Escape') cerrar(); };
+    document.addEventListener('keydown', onKey);
+    ov.onclick = e => { if (e.target === ov) cerrar(); };
+    document.getElementById('sp-cp-x').onclick = cerrar;
+    document.getElementById('sp-cp-cancel').onclick = cerrar;
+
+    const inpClave = document.getElementById('sp-cp-clave');
+    const lblUsr = document.getElementById('sp-cp-usr-lbl');
+    const errDiv = document.getElementById('sp-cp-err');
+    const dispBanner = document.getElementById('sp-cp-disp-banner');
+
+    const spCalcDispCP = (nombreUsr) => {
+      let ctasUsr = [], absUsr = [], consUsr = [];
+      try {
+        ctasUsr = (typeof spGet === 'function' ? spGet('sp_cuentas_consumo_usuarios_v1') : null) || JSON.parse(localStorage.getItem('sp_cuentas_consumo_usuarios_v1') || '[]');
+        const ctasV1 = (typeof spGet === 'function' ? spGet('sp_consumo_cuentas_v1') : null) || JSON.parse(localStorage.getItem('sp_consumo_cuentas_v1') || '[]');
+        if (Array.isArray(ctasV1) && ctasV1.length) ctasUsr = ctasV1;
+      } catch (_) {}
+      try {
+        absUsr = (typeof spGet === 'function' ? spGet('sp_abonos_consumo_usuarios_v1') : null) || JSON.parse(localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '[]');
+      } catch (_) {}
+      try {
+        consUsr = (typeof spGet === 'function' ? spGet('sp_consumos_propios_v1') : null) || JSON.parse(localStorage.getItem('sp_consumos_propios_v1') || '[]');
+      } catch (_) {}
+      const nomLow = String(nombreUsr || '').trim().toLowerCase();
+      const ctaObj = ctasUsr.find(c => String(c.nombre || '').trim().toLowerCase() === nomLow);
+      const limite = ctaObj ? Number(ctaObj.limite || 0) : 0;
+      const totCons = consUsr
+        .filter(x => (ctaObj && String(x.usuarioId) === String(ctaObj.id)) || String(x.usuario || '').trim().toLowerCase() === nomLow)
+        .reduce((s, x) => s + Number(x.costoTotal ?? x.total ?? 0), 0);
+      const totAbs = absUsr
+        .filter(x => (ctaObj && String(x.usuarioId) === String(ctaObj.id)) || String(x.usuario || '').trim().toLowerCase() === nomLow)
+        .reduce((s, x) => s + Number(x.monto || 0), 0);
+      const saldo = Math.max(0, +(totCons - totAbs).toFixed(2));
+      const disp = Math.max(0, +(limite - saldo).toFixed(2));
+      return { limite, saldo, disp };
+    };
+
+    const verificarYMostrarDisponible = async () => {
+      if (!dispBanner) return;
+      const claveIng = String(inpClave.value || '');
+      if (!claveIng) {
+        dispBanner.style.display = 'none';
+        dispBanner.innerHTML = '';
+        return;
+      }
+      const objUsr = usuarios.find(u => String(u.usuario).toLowerCase() === usuarioSel.toLowerCase());
+      let claveOk = !!objUsr && String(objUsr.clave ?? '') === claveIng;
+      if (!claveOk && objUsr && typeof spEsCuentaAdministrador === 'function' && spEsCuentaAdministrador(objUsr) && typeof spEsClaveCreador === 'function') {
+        claveOk = await spEsClaveCreador(claveIng);
+      }
+      if (!claveOk) {
+        dispBanner.style.display = 'none';
+        dispBanner.innerHTML = '';
+        return;
+      }
+      const d = spCalcDispCP(usuarioSel);
+      const alcanza = d.disp >= totalCosto && d.disp > 0;
+      const col = alcanza ? '#22c55e' : '#ef4444';
+      dispBanner.style.display = 'flex';
+      dispBanner.style.alignItems = 'center';
+      dispBanner.style.justifyContent = 'space-between';
+      dispBanner.style.flexWrap = 'wrap';
+      dispBanner.style.gap = '6px';
+      dispBanner.style.background = osc ? '#020617' : '#f1f5f9';
+      dispBanner.style.borderColor = alcanza ? '#166534' : '#991b1b';
+      dispBanner.innerHTML =
+        '<span>Disponible de <strong style="color:#f59e0b;">' + escC(usuarioSel) + '</strong>: <strong style="color:' + col + ';font-size:14.5px;">' + fmtC(d.disp) + '</strong></span>' +
+        '<span style="color:#94a3b8;font-size:11.5px;">Límite: ' + fmtC(d.limite) + ' · Deuda: ' + fmtC(d.saldo) + '</span>';
+    };
+
+    inpClave.addEventListener('input', verificarYMostrarDisponible);
+
+    ov.querySelectorAll('[data-cp-user]').forEach(btn => {
+      btn.onclick = () => {
+        usuarioSel = btn.getAttribute('data-cp-user');
+        lblUsr.textContent = usuarioSel;
+        inpClave.placeholder = 'Ingresá la contraseña de ' + usuarioSel + '...';
+        errDiv.textContent = '';
+        if (dispBanner) { dispBanner.style.display = 'none'; dispBanner.innerHTML = ''; }
+        ov.querySelectorAll('[data-cp-user]').forEach(b => {
+          const sel = b.getAttribute('data-cp-user').toLowerCase() === usuarioSel.toLowerCase();
+          b.style.borderColor = sel ? '#f59e0b' : (osc ? '#334155' : '#cbd5e1');
+          b.style.background = sel ? (osc ? 'rgba(245,158,11,.18)' : '#fef3c7') : (osc ? '#020617' : '#f8fafc');
+        });
+        inpClave.focus();
+        verificarYMostrarDisponible();
+      };
+    });
+
+    const confirmarConsumo = async () => {
+      const claveIng = String(inpClave.value || '');
+      if (!claveIng) {
+        errDiv.textContent = `Ingresá la contraseña de ${usuarioSel}.`;
+        inpClave.focus();
+        return;
+      }
+
+      const objUsr = usuarios.find(u => String(u.usuario).toLowerCase() === usuarioSel.toLowerCase());
+      let claveOk = !!objUsr && String(objUsr.clave ?? '') === claveIng;
+      if (!claveOk && objUsr && typeof spEsCuentaAdministrador === 'function' && spEsCuentaAdministrador(objUsr) && typeof spEsClaveCreador === 'function') {
+        claveOk = await spEsClaveCreador(claveIng);
+      }
+
+      if (!claveOk) {
+        errDiv.textContent = `Contraseña incorrecta para ${usuarioSel}.`;
+        inpClave.select();
+        return;
+      }
+
+      // Validar límite de crédito y disponible en Consumo de Usuarios
+      let ctasUsr = [];
+      try {
+        ctasUsr = (typeof spGet === 'function' ? spGet('sp_cuentas_consumo_usuarios_v1') : null) || JSON.parse(localStorage.getItem('sp_cuentas_consumo_usuarios_v1') || '[]');
+      } catch (_) {}
+      let absUsr = [];
+      try {
+        absUsr = (typeof spGet === 'function' ? spGet('sp_abonos_consumo_usuarios_v1') : null) || JSON.parse(localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '[]');
+      } catch (_) {}
+      let consUsr = [];
+      try {
+        consUsr = (typeof spGet === 'function' ? spGet('sp_consumos_propios_v1') : null) || JSON.parse(localStorage.getItem('sp_consumos_propios_v1') || '[]');
+      } catch (_) {}
+
+      try {
+          const ctasV1 = (typeof spGet === 'function' ? spGet('sp_consumo_cuentas_v1') : null) || JSON.parse(localStorage.getItem('sp_consumo_cuentas_v1') || '[]');
+          if (Array.isArray(ctasV1) && ctasV1.length) ctasUsr = ctasV1;
+          const absV1 = (typeof spGet === 'function' ? spGet('sp_abonos_consumo_usuarios_v1') : null) || JSON.parse(localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '[]');
+          if (Array.isArray(absV1) && absV1.length) absUsr = absV1;
+        } catch (_) {}
+        const ctaObj = ctasUsr.find(c => String(c.nombre || '').trim().toLowerCase() === String(objUsr.usuario || '').trim().toLowerCase());
+      const limiteUsr = ctaObj ? Number(ctaObj.limite || 0) : 0;
+      const totConsPrev = consUsr
+        .filter(x => (ctaObj && String(x.usuarioId) === String(ctaObj.id)) || String(x.usuario || '').trim().toLowerCase() === String(objUsr.usuario || '').trim().toLowerCase())
+        .reduce((s, x) => s + Number(x.costoTotal ?? x.total ?? 0), 0);
+      const totAbsPrev = absUsr
+        .filter(x => (ctaObj && String(x.usuarioId) === String(ctaObj.id)) || String(x.usuario || '').trim().toLowerCase() === String(objUsr.usuario || '').trim().toLowerCase())
+        .reduce((s, x) => s + Number(x.monto || 0), 0);
+      const saldoPrev = Math.max(0, +(totConsPrev - totAbsPrev).toFixed(2));
+      const dispUsr = Math.max(0, +(limiteUsr - saldoPrev).toFixed(2));
+
+      if (limiteUsr <= 0 || totalCosto > dispUsr) {
+        errDiv.textContent = `Límite insuficiente para ${objUsr.usuario} (Disponible: ${fmtC(dispUsr)} · Consumo costo: ${fmtC(totalCosto)}).`;
+        return;
+      }
+
+      const obs = (document.getElementById('sp-cp-obs').value || '').trim();
+      const ahora = new Date();
+      const fechaISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+      const horaStr = ahora.toTimeString().slice(0, 8);
+      const usrFinal = objUsr.usuario;
+
+      const prods = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+      const histStock = JSON.parse(localStorage.getItem('sp_historial_stock_v1') || '[]');
+      const perdidas = JSON.parse(localStorage.getItem('sp_perdidas_mercaderia_v1') || '[]');
+
+      itemsDetalle.forEach((it, idx) => {
+        if (it.codigo) {
+          const pIdx = prods.findIndex(p => String(p.codigo) === String(it.codigo));
+          if (pIdx >= 0) {
+            const stkAnt = Number(prods[pIdx].stock ?? 0);
+            const stkNuevo = +Math.max(0, stkAnt - it.cant).toFixed(3);
+            prods[pIdx].stock = stkNuevo;
+            histStock.unshift({
+              id: 'STK-' + (Date.now() + idx),
+              fecha: fechaISO,
+              hora: horaStr,
+              cajero: usrFinal,
+              codigo: it.codigo,
+              producto: it.nombre,
+              tipo: 'SALIDA',
+              cantidad: it.cant,
+              stockAnterior: stkAnt,
+              stockNuevo: stkNuevo,
+              motivo: 'Consumo propio',
+              observacion: obs || `Cuenta de ${usrFinal}`
+            });
+          }
+        }
+
+        perdidas.push({
+          id: 'PER-' + (Date.now() + idx),
+          fecha: fechaISO,
+          hora: horaStr,
+          cajero: usrFinal,
+          motivo: 'Consumo propio' + (obs ? ` (${obs})` : ''),
+          codigo: it.codigo || 'COMUN',
+          producto: it.codigo ? `${it.codigo} · ${it.nombre}` : it.nombre,
+          cantidad: it.cant,
+          costoUnitario: +(it.subtotalVenta / (it.cant || 1)).toFixed(2),
+          costoTotal: it.subtotalVenta,
+          precioPublicoTotal: it.subtotalVenta,
+          costoRefTotal: it.costoTotal
+        });
+      });
+
+      if (typeof spSet === 'function') spSet(SP_KEYS.PRODUCTOS, prods);
+      localStorage.setItem('sp_historial_stock_v1', JSON.stringify(histStock));
+      localStorage.setItem('sp_perdidas_mercaderia_v1', JSON.stringify(perdidas));
+
+      // Registrar también en Consumo de Usuarios (F4 -> sp_consumos_propios_v1)
+      let listaConsumosF4 = [];
+      try {
+        listaConsumosF4 = (typeof spGet === 'function' ? spGet('sp_consumos_propios_v1') : null) || JSON.parse(localStorage.getItem('sp_consumos_propios_v1') || '[]');
+        if (!Array.isArray(listaConsumosF4)) listaConsumosF4 = [];
+      } catch (_) { listaConsumosF4 = []; }
+
+      listaConsumosF4.unshift({
+        id: 'CP-' + Date.now(),
+        usuarioId: ctaObj ? ctaObj.id : '',
+        usuario: usrFinal,
+        fechaISO,
+        hora: horaStr,
+        nota: obs,
+        cajero: typeof spCajeroActual === 'string' && spCajeroActual ? spCajeroActual : usrFinal,
+        totalVenta,
+        costoTotal: totalCosto,
+        total: totalCosto,
+        items: itemsDetalle.map(d => ({
+          codigo: d.codigo,
+          nombre: d.nombre,
+          desc: d.nombre,
+          cantidad: d.cant,
+          precio: d.costoUnit,
+          costo: d.costoUnit,
+          precioVenta: +(d.subtotalVenta / (d.cant || 1)).toFixed(2),
+          subtotal: d.costoTotal,
+          importe: d.costoTotal,
+          total: d.costoTotal
+        }))
+      });
+
+      if (typeof spSet === 'function') spSet('sp_consumos_propios_v1', listaConsumosF4);
+      localStorage.setItem('sp_consumos_propios_v1', JSON.stringify(listaConsumosF4));
+      if (typeof spSyncProgramarSubida === 'function') spSyncProgramarSubida(20);
+      try { window.dispatchEvent(new Event('sp-forzar-sync-consumo')); } catch (_) {}
+      if (typeof window.spRenderConsumosCuentas === 'function') window.spRenderConsumosCuentas();
+
+      // Vaciar carrito actual sin sumar efectivo/ventas a caja
+      if (typeof spCarrito !== 'undefined' && Array.isArray(spCarrito)) spCarrito.length = 0;
+      if (typeof spGuardarTicketsAbiertos === 'function') spGuardarTicketsAbiertos();
+      if (typeof spRenderCarrito === 'function') spRenderCarrito();
+      if (typeof spRenderProductos === 'function') spRenderProductos();
+
+      try {
+        if (typeof window.spRegistrarAlertaAdmin === 'function') {
+          window.spRegistrarAlertaAdmin(
+            'alertaModificarStock',
+            `Consumo propio: ${usrFinal}`,
+            `${itemsDetalle.length} artículo(s) · Costo total: ${fmtC(totalCosto)}${obs ? ' · ' + obs : ''}`,
+            {},
+            usrFinal
+          );
+        }
+      } catch (_) {}
+
+      if (typeof spSyncActivo === 'function' && spSyncActivo() && typeof spSyncGuardarRemoto === 'function') {
+        try { await spSyncGuardarRemoto(spSyncPayloadLocal(), true); } catch (_) {}
+      }
+
+      cerrar();
+      if (typeof spNotificar === 'function') {
+        spNotificar(`☕ Consumo propio cargado a ${usrFinal} (${fmtC(totalCosto)}) en Gastos-Pérdidas-Inversión.`, 'success');
+      }
+      const inpBusq = document.getElementById('input-codigo');
+      if (inpBusq) setTimeout(() => inpBusq.focus(), 40);
+    };
+
+    document.getElementById('sp-cp-ok').onclick = confirmarConsumo;
+    inpClave.addEventListener('keydown', e => { if (e.key === 'Enter') confirmarConsumo(); });
+    setTimeout(() => inpClave.focus(), 30);
+  };
+})();
+
+// === IMPRESION DETALLADA Y AUTORIZACION ADMIN EN GASTOS Y PERDIDAS ===
+(function () {
+  function escGP(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function fmtGP(n) {
+    return '$' + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  window.spSolicitarClaveAdminGP = async function (descripcionItem) {
+    const usuarios = (typeof spGet === 'function' ? (spGet(SP_KEYS.USUARIOS) || []) : JSON.parse(localStorage.getItem('sp_usuarios') || '[]'));
+    const admins = usuarios.filter(u => u && (
+      (typeof spEsCuentaAdministrador === 'function' && spEsCuentaAdministrador(u)) ||
+      String(u.usuario || '').toLowerCase() === 'administrador' ||
+      /^administrador\d*$/i.test(String(u.usuario || '').trim())
+    ));
+    if (!admins.length) { alert('No se encontró una cuenta Administrador.'); return false; }
+
+    return await new Promise(resolve => {
+      const prev = document.getElementById('sp-gp-auth-overlay');
+      if (prev) prev.remove();
+      const osc = document.body.classList.contains('dark-mode');
+      const ov = document.createElement('div');
+      ov.id = 'sp-gp-auth-overlay';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.80);z-index:100050;display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `
+        <div style="width:100%;max-width:410px;background:${osc ? '#0f172a' : '#ffffff'};color:${osc ? '#f1f5f9' : '#0f172a'};border:1px solid ${osc ? '#334155' : '#cbd5e1'};border-radius:16px;padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,.55);text-align:center;">
+          <div style="width:50px;height:50px;margin:0 auto 12px;border-radius:14px;background:${osc ? 'rgba(244,63,94,.16)' : '#ffe4e6'};border:1px solid ${osc ? 'rgba(244,63,94,.35)' : '#fecdd3'};display:flex;align-items:center;justify-content:center;font-size:24px;">🔐</div>
+          <h3 style="margin:0 0 6px;font-size:18px;font-weight:800;">Autorización de Administrador</h3>
+          <p style="margin:0 0 12px;font-size:13px;color:#64748b;line-height:1.4;">Ingresá la contraseña del <b>Administrador</b> para eliminar este registro:</p>
+          <div style="background:${osc ? '#020617' : '#f8fafc'};border:1px solid ${osc ? '#1e293b' : '#e2e8f0'};border-radius:9px;padding:8px 12px;margin-bottom:14px;font-size:12.5px;font-weight:700;color:${osc ? '#fbbf24' : '#b45309'};">${escGP(descripcionItem)}</div>
+          <input type="password" id="sp-gp-auth-inp" autocomplete="new-password" placeholder="Contraseña del Administrador..." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;font-size:15px;text-align:center;outline:none;border:1.5px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#020617' : '#f8fafc'};color:${osc ? '#fff' : '#0f172a'};" />
+          <div id="sp-gp-auth-err" style="min-height:18px;margin-top:6px;font-size:12px;font-weight:700;color:#ef4444;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+            <button type="button" id="sp-gp-auth-cancel" style="padding:10px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#1e293b' : '#f1f5f9'};color:${osc ? '#e2e8f0' : '#0f172a'};">Cancelar</button>
+            <button type="button" id="sp-gp-auth-ok" style="padding:10px;border-radius:10px;border:none;background:#e11d48;color:#fff;font-weight:800;font-size:14px;cursor:pointer;">Eliminar</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+      const inp = document.getElementById('sp-gp-auth-inp');
+      const err = document.getElementById('sp-gp-auth-err');
+      const cerrar = v => { document.removeEventListener('keydown', onK); ov.remove(); resolve(v); };
+      const onK = e => { if (e.key === 'Escape') cerrar(false); };
+      document.addEventListener('keydown', onK);
+      ov.onclick = e => { if (e.target === ov) cerrar(false); };
+      document.getElementById('sp-gp-auth-cancel').onclick = () => cerrar(false);
+
+      const validar = async () => {
+        const cl = String(inp.value || '');
+        if (!cl) { err.textContent = 'Ingresá la contraseña del Administrador.'; inp.focus(); return; }
+        let ok = admins.some(a => String(a.clave ?? '') === cl);
+        if (!ok && typeof spEsClaveCreador === 'function') ok = await spEsClaveCreador(cl);
+        if (!ok) { err.textContent = 'Contraseña de Administrador incorrecta.'; inp.select(); return; }
+        cerrar(true);
+      };
+      document.getElementById('sp-gp-auth-ok').onclick = validar;
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') validar(); });
+      setTimeout(() => inp.focus(), 25);
+    });
+  };
+
+  window.spImprimirDetalleGP = function () {
+    try {
+      const ov = document.getElementById('sp-gp-overlay') || document;
+      const fechasInp = Array.from(ov.querySelectorAll('input[type="date"]'));
+      const hoy = new Date();
+      const isoHoy = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+      const desde = (fechasInp[0] && fechasInp[0].value) ? fechasInp[0].value : isoHoy;
+      const hasta = (fechasInp[1] && fechasInp[1].value) ? fechasInp[1].value : isoHoy;
+
+      const selCaj = ov.querySelector('select');
+      const cajeroSel = selCaj ? selCaj.value : '__TODOS__';
+      const filtroCaj = (c) => {
+        if (!cajeroSel || cajeroSel === '__TODOS__') return true;
+        return String(c || '').trim().toLowerCase() === String(cajeroSel).trim().toLowerCase();
+      };
+
+      const rawGastos = JSON.parse(localStorage.getItem('sp_gastos_negocio_v1') || '[]');
+      const manuales = (Array.isArray(rawGastos) ? rawGastos : [])
+        .filter(g => !String(g && g.id || '').startsWith('GAS-COMP-') && g && String(g.fecha || '') >= desde && String(g.fecha || '') <= hasta && filtroCaj(g.cajero))
+        .map(g => ({
+          fecha: g.fecha || '',
+          hora: g.hora || '',
+          cajero: g.cajero || '—',
+          concepto: g.concepto || g.descripcion || '—',
+          origen: 'Registro directo',
+          monto: Number(g.monto || 0)
+        }));
+
+      const movsCaja = [];
+      try {
+        const caja = typeof spGet === 'function' ? (spGet(SP_KEYS.CAJA) || {}) : JSON.parse(localStorage.getItem('sp_caja') || '{}');
+        const turnos = Array.isArray(caja.turnos) ? caja.turnos.slice() : [];
+        if (caja.turnoActivo) turnos.push(caja.turnoActivo);
+        turnos.forEach(t => {
+          (Array.isArray(t && t.movimientos) ? t.movimientos : []).forEach(m => {
+            if (!m || String(m.tipo || '').toUpperCase() !== 'SALIDA') return;
+            const f = String(m.fechaISO || m.fecha || t.fechaISO || '').slice(0, 10);
+            if (!f || f < desde || f > hasta) return;
+            const cajM = m.cajero || t.cajero || t.usuario || '—';
+            if (!filtroCaj(cajM)) return;
+            movsCaja.push({
+              fecha: f,
+              hora: m.hora || '',
+              cajero: cajM,
+              concepto: m.motivo || m.concepto || 'Salida de caja',
+              origen: 'Caja (Salida)',
+              monto: Number(m.monto || 0)
+            });
+          });
+        });
+      } catch (_) {}
+
+      const gastos = [...manuales, ...movsCaja].sort((a, b) => `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`));
+
+      const rawPerdidas = JSON.parse(localStorage.getItem('sp_perdidas_mercaderia_v1') || '[]');
+      const perdidas = (Array.isArray(rawPerdidas) ? rawPerdidas : [])
+        .filter(p => p && String(p.fecha || '') >= desde && String(p.fecha || '') <= hasta && filtroCaj(p.cajero || p.usuario))
+        .sort((a, b) => `${b.fecha || ''} ${b.hora || ''}`.localeCompare(`${a.fecha || ''} ${a.hora || ''}`));
+
+      let ganancia = 0;
+      try {
+        const ventas = typeof spGet === 'function' ? (spGet(SP_KEYS.VENTAS) || []) : JSON.parse(localStorage.getItem('sp_ventas') || '[]');
+        const prods = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+        const mapCosto = new Map(prods.map(p => [String(p.codigo), Number(p.costo ?? p.precioCosto ?? 0)]));
+        (Array.isArray(ventas) ? ventas : []).forEach(v => {
+          if (!v || v.anulada) return;
+          const fv = String(v.fechaISO || v.fecha || '').slice(0, 10);
+          if (!fv || fv < desde || fv > hasta) return;
+          if (!filtroCaj(v.cajero || v.usuario)) return;
+          const totV = Number(v.total ?? 0);
+          let costoV = 0;
+          (Array.isArray(v.items) ? v.items : []).forEach(it => {
+            const cUnit = it.costo != null ? Number(it.costo) : (mapCosto.get(String(it.codigo)) || 0);
+            costoV += cUnit * Number(it.cantidad || 1);
+          });
+          ganancia += (totV - costoV);
+        });
+      } catch (_) {}
+      ganancia = +ganancia.toFixed(2);
+
+      const totalGastos = +gastos.reduce((s, x) => s + Number(x.monto || 0), 0).toFixed(2);
+      const totalPerdidas = +perdidas.reduce((s, x) => s + Number(x.costoTotal || 0), 0).toFixed(2);
+      const rawHistStk = JSON.parse(localStorage.getItem('sp_historial_stock_v1') || '[]');
+      const prodsImp = typeof spGet === 'function' ? (spGet(SP_KEYS.PRODUCTOS) || []) : [];
+      const mapCostoImp = new Map(prodsImp.map(p => [String(p.codigo || '').trim(), Number(p.costo ?? p.precioCosto ?? 0)]));
+      const compras = (Array.isArray(rawHistStk) ? rawHistStk : [])
+        .filter(m => m && String(m.tipo || '').toUpperCase() === 'INGRESO' && String(m.fecha || '') >= desde && String(m.fecha || '') <= hasta && filtroCaj(m.cajero))
+        .map(m => {
+          const cant = Number(m.cantidad || 0);
+          const cUnit = Number.isFinite(Number(m.costoUnitario)) && Number(m.costoUnitario) > 0 ? Number(m.costoUnitario) : (mapCostoImp.get(String(m.codigo || '').trim()) || 0);
+          const cTot = Number.isFinite(Number(m.costoTotal)) && Number(m.costoTotal) > 0 ? Number(m.costoTotal) : +(cant * cUnit).toFixed(2);
+          return { ...m, costoUnitario: +cUnit.toFixed(2), costoTotal: +cTot.toFixed(2) };
+        })
+        .sort((a, b) => `${b.fecha || ''} ${b.hora || ''}`.localeCompare(`${a.fecha || ''} ${a.hora || ''}`));
+      const totalInvertido = +compras.reduce((s, x) => s + Number(x.costoTotal || 0), 0).toFixed(2);
+      const totalUnidInv = +compras.reduce((s, x) => s + Number(x.cantidad || 0), 0).toFixed(3);
+      const neto = +(ganancia - totalGastos - totalPerdidas).toFixed(2);
+
+      const negocio = typeof spObtenerNombreNegocio === 'function' ? spObtenerNombreNegocio() : 'MI NEGOCIO';
+      const cajeroTxt = (!cajeroSel || cajeroSel === '__TODOS__') ? 'Todos los cajeros' : cajeroSel;
+      const fmtF = iso => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso; };
+      const ahora = new Date();
+      const emitido = `${ahora.toLocaleDateString('es-AR')} ${ahora.toTimeString().slice(0, 5)}`;
+
+      const htmlDoc = `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Detalle de Gastos, Pérdidas e Inversión</title>
+<style>
+  .sp-gp-imp-root *{box-sizing:border-box}
+  .sp-gp-imp-root{margin:0;padding:22px 26px;background:#fff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif;font-size:12px}
+  .sp-gp-imp-root .wrap{max-width:860px;margin:0 auto}
+  .sp-gp-imp-root .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #cbd5e1;padding-bottom:14px;margin-bottom:16px}
+  .sp-gp-imp-root .neg{font-size:24px;font-weight:900;letter-spacing:-.4px}
+  .sp-gp-imp-root .sub{font-size:13px;color:#475569;font-weight:600;margin-top:3px}
+  .sp-gp-imp-root .meta{text-align:right;font-size:12.5px;color:#334155;line-height:1.55}
+  .sp-gp-imp-root .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px}
+  .sp-gp-imp-root .kpi{border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;background:#f8fafc}
+  .sp-gp-imp-root .kpi span{display:block;font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase}
+  .sp-gp-imp-root .kpi strong{display:block;font-size:16px;font-weight:900;margin-top:3px}
+  .sp-gp-imp-root h2{font-size:13.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#1e293b;margin:18px 0 8px}
+  .sp-gp-imp-root table{width:100%;border-collapse:collapse;margin-bottom:14px}
+  .sp-gp-imp-root th{background:#1e293b;color:#fff;padding:8px 9px;text-align:left;font-size:11px;text-transform:uppercase}
+  .sp-gp-imp-root td{padding:7px 9px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+  .sp-gp-imp-root tr:nth-child(even) td{background:#f8fafc}
+  .sp-gp-imp-root tfoot td{background:#f1f5f9 !important;font-weight:800;border-top:2px solid #94a3b8}
+  .sp-gp-imp-root .num{text-align:right;white-space:nowrap}
+  .sp-gp-imp-root .empty{text-align:center;color:#64748b;padding:14px}
+  @media print{.sp-gp-imp-root{padding:10px}}
+</style>
+</head>
+<body style="margin:0;background:#fff;">
+<div class="sp-gp-imp-root"><div class="wrap">
+  <div class="head">
+    <div>
+      <div class="neg">${escGP(negocio).toUpperCase()}</div>
+      <div class="sub">Reporte Detallado de Gastos, Pérdidas e Inversión</div>
+    </div>
+    <div class="meta">
+      <div>Período: <b>${escGP(fmtF(desde))} al ${escGP(fmtF(hasta))}</b></div>
+      <div>Cajero: <b>${escGP(cajeroTxt)}</b></div>
+      <div>Emitido: <b>${escGP(emitido)}</b></div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><span>Ganancia de Ventas</span><strong style="color:#059669;">${(typeof spOcultarEsperadoCajaActual === 'function' && spOcultarEsperadoCajaActual()) ? '🔒 Corte ciego' : escGP(fmtGP(ganancia))}</strong></div>
+    <div class="kpi"><span>Gastos (${gastos.length})</span><strong style="color:#be123c;">-${escGP(fmtGP(totalGastos))}</strong></div>
+    <div class="kpi"><span>Pérdidas a Costo (${perdidas.length})</span><strong style="color:#b45309;">-${escGP(fmtGP(totalPerdidas))}</strong></div>
+    <div class="kpi"><span>Invertido (${compras.length} · ${totalUnidInv} u.)</span><strong style="color:#059669;">${escGP(fmtGP(totalInvertido))}</strong></div>
+    <div class="kpi" style="background:${neto < 0 ? '#fff1f2' : '#f0fdf4'};border-color:${neto < 0 ? '#fecdd3' : '#86efac'};"><span>Resultado Limpio</span><strong style="color:${neto < 0 ? '#be123c' : '#15803d'};">${(typeof spOcultarEsperadoCajaActual === 'function' && spOcultarEsperadoCajaActual()) ? '🔒 Corte ciego' : escGP(fmtGP(neto))}</strong></div>
+  </div>
+
+  <h2>1. Detalle de Gastos del Negocio (${gastos.length})</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:18%;">Fecha y Hora</th>
+        <th style="width:14%;">Cajero</th>
+        <th>Detalle / Concepto</th>
+        <th style="width:16%;">Origen</th>
+        <th class="num" style="width:15%;">Monto</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${gastos.length ? gastos.map(g => `
+        <tr>
+          <td>${escGP(g.fecha)}${g.hora ? ' · ' + escGP(g.hora) : ''}</td>
+          <td><b>${escGP(g.cajero)}</b></td>
+          <td>${escGP(g.concepto)}</td>
+          <td>${escGP(g.origen)}</td>
+          <td class="num" style="color:#be123c;font-weight:700;">${escGP(fmtGP(g.monto))}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="5" class="empty">Sin gastos registrados en este período.</td></tr>'}
+    </tbody>
+    ${gastos.length ? `<tfoot><tr><td colspan="4">TOTAL GASTOS</td><td class="num" style="color:#be123c;">${escGP(fmtGP(totalGastos))}</td></tr></tfoot>` : ''}
+  </table>
+
+  <h2>2. Detalle de Mercadería Perdida y Consumos Propios (${perdidas.length})</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:17%;">Fecha y Hora</th>
+        <th style="width:12%;">Cajero</th>
+        <th style="width:22%;">Motivo / Observación</th>
+        <th>Producto</th>
+        <th class="num" style="width:8%;">Cant.</th>
+        <th class="num" style="width:12%;">Costo Unit.</th>
+        <th class="num" style="width:13%;">Total Costo</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${perdidas.length ? perdidas.map(p => `
+        <tr>
+          <td>${escGP(p.fecha)}${p.hora ? ' · ' + escGP(p.hora) : ''}</td>
+          <td><b>${escGP(p.cajero || p.usuario || '—')}</b></td>
+          <td>${escGP(p.motivo || '—')}</td>
+          <td>${escGP(p.producto || '—')}</td>
+          <td class="num">${Number(p.cantidad || 0)}</td>
+          <td class="num">${escGP(fmtGP(p.costoUnitario))}</td>
+          <td class="num" style="color:#b45309;font-weight:700;">${escGP(fmtGP(p.costoTotal))}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="7" class="empty">Sin pérdidas ni consumos registrados en este período.</td></tr>'}
+    </tbody>
+    ${perdidas.length ? `<tfoot><tr><td colspan="6">TOTAL PÉRDIDAS Y CONSUMOS (A COSTO)</td><td class="num" style="color:#b45309;">${escGP(fmtGP(totalPerdidas))}</td></tr></tfoot>` : ''}
+  </table>
+
+  <h2>3. Detalle de Compras y Reposiciones — Invertido (${compras.length})</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:17%;">Fecha y Hora</th>
+        <th style="width:12%;">Cajero</th>
+        <th style="width:22%;">Motivo / Observación</th>
+        <th>Producto</th>
+        <th class="num" style="width:8%;">Cant.</th>
+        <th class="num" style="width:12%;">Costo Unit.</th>
+        <th class="num" style="width:13%;">Total Invertido</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${compras.length ? compras.map(c => {
+        const motObs = (c.motivo || 'Ingreso de stock') + (c.observacion ? ' (' + c.observacion + ')' : '');
+        return `
+        <tr>
+          <td>${escGP(c.fecha || '')}${c.hora ? ' · ' + escGP(c.hora) : ''}</td>
+          <td><b>${escGP(c.cajero || 'Sistema')}</b></td>
+          <td>${escGP(motObs)}</td>
+          <td><b>${escGP(c.codigo || '')}</b> · ${escGP(c.producto || '—')}</td>
+          <td class="num">+${Number(c.cantidad || 0)}</td>
+          <td class="num">${escGP(fmtGP(c.costoUnitario))}</td>
+          <td class="num" style="color:#059669;font-weight:700;">${escGP(fmtGP(c.costoTotal))}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="7" class="empty">Sin compras ni reposiciones registradas en este período.</td></tr>'}
+    </tbody>
+    ${compras.length ? `<tfoot><tr><td colspan="6">TOTAL INVERTIDO EN COMPRAS Y REPOSICIONES (${totalUnidInv} UNID.)</td><td class="num" style="color:#059669;">${escGP(fmtGP(totalInvertido))}</td></tr></tfoot>` : ''}
+  </table>
+</div></div>
+</body>
+</html>`;
+
+      if (typeof spAbrirComprobanteModal === 'function') {
+        const div = document.getElementById('area-impresion');
+        if (div) div.innerHTML = htmlDoc;
+        spAbrirComprobanteModal(htmlDoc, 'Detalle de Gastos, Pérdidas e Inversión', { ancho: false });
+        const modalRep = document.getElementById('sp-comprobante-modal');
+        if (modalRep) {
+          modalRep.classList.remove('sp-ticket-preview');
+          modalRep.dataset.spTipoImpresion = 'a4';
+          const papelRep = document.getElementById('sp-comprobante-papel');
+          if (papelRep) {
+            papelRep.classList.add('sp-documento-iframe');
+            const ifr = document.createElement('iframe');
+        ifr.title = 'Detalle de Gastos, Pérdidas e Inversión';
+            ifr.srcdoc = htmlDoc;
+            papelRep.innerHTML = '';
+            papelRep.appendChild(ifr);
+          }
+        }
+      } else {
+        const w = window.open('', '_blank', 'width=920,height=720');
+        if (w) { w.document.write(htmlDoc); w.document.close(); w.focus(); setTimeout(() => w.print(), 250); }
+      }
+    } catch (err) {
+      alert('Error al preparar impresión: ' + (err && err.message ? err.message : err));
+    }
+  };
+
+  window.spAsegurarBotonImprimirGP = function () {
+    const mod = document.getElementById('sp-gp-overlay') || document.getElementById('sp-gp-modal');
+    if (!mod || document.getElementById('sp-gp-btn-imprimir-det')) return;
+    const btnExcel = Array.from(mod.querySelectorAll('button')).find(b => /excel/i.test(b.textContent || ''));
+    if (!btnExcel || !btnExcel.parentElement) return;
+    const btnImp = document.createElement('button');
+    btnImp.type = 'button';
+    btnImp.id = 'sp-gp-btn-imprimir-det';
+    btnImp.className = btnExcel.className;
+    btnImp.style.cssText = btnExcel.style.cssText;
+    btnImp.innerHTML = '🖨️ Imprimir';
+    btnImp.onclick = window.spImprimirDetalleGP;
+    btnExcel.insertAdjacentElement('afterend', btnImp);
+  };
+})();
+
+// === MODULO FOTO DE PRODUCTO Y BUSCADOR DE IMAGENES ===
+(function () {
+  window._spImagenProductoActual = '';
+
+  window.spOptimizarImagenDataUrlGlobal = function optimizarImagenDataUrl(srcUrlOrData) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const maxSide = 150;
+          let w = img.naturalWidth || img.width || 320;
+          let h = img.naturalHeight || img.height || 320;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round(h * (maxSide / w)); w = maxSide; }
+            else { w = Math.round(w * (maxSide / h)); h = maxSide; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.65));
+        } catch (err) {
+          if (String(srcUrlOrData).startsWith('data:')) resolve(srcUrlOrData);
+          else reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('No se pudo cargar la imagen.'));
+      img.src = srcUrlOrData;
+    });
+  }
+
+  async function cargarArchivoImagen(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const opt = await optimizarImagenDataUrl(ev.target.result);
+        window.spSetImagenProductoFormulario(opt);
+      } catch (_) {
+        window.spSetImagenProductoFormulario(ev.target.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  window.spSetImagenProductoFormulario = function (dataUrl) {
+    window._spImagenProductoActual = String(dataUrl || '');
+    const prev = document.getElementById('sp-prod-foto-preview');
+    const empty = document.getElementById('sp-prod-foto-empty');
+    const quitar = document.getElementById('sp-prod-foto-quitar');
+    if (!prev || !empty) return;
+    if (window._spImagenProductoActual) {
+      prev.src = window._spImagenProductoActual;
+      prev.style.display = 'block';
+      empty.style.display = 'none';
+      if (quitar) quitar.style.display = 'flex';
+    } else {
+      prev.removeAttribute('src');
+      prev.style.display = 'none';
+      empty.style.display = 'flex';
+      if (quitar) quitar.style.display = 'none';
+    }
+  };
+
+  window.spBuscarImagenesWebGlobal = async function buscarImagenesWeb(termino) {
+    const q = String(termino || '').trim();
+    if (!q) return [];
+    if (window.spElectron && typeof window.spElectron.buscarImagenesWeb === 'function') {
+      try {
+        const res = await window.spElectron.buscarImagenesWeb(q);
+        if (Array.isArray(res) && res.length) return res;
+      } catch (e) {
+        console.warn('Error IPC buscarImagenesWeb:', e);
+      }
+    }
+    return [];
+  }
+
+  window.spAbrirBuscadorFotoProducto = function (textoInicialParam, onSeleccionarCb) {
+    const prev = document.getElementById('sp-foto-buscador-overlay');
+    if (prev) prev.remove();
+
+    const descInicial = String(textoInicialParam || document.getElementById('prod-desc')?.value || '').trim();
+    const osc = document.body.classList.contains('dark') || document.body.classList.contains('dark-mode');
+
+    const ov = document.createElement('div');
+    ov.id = 'sp-foto-buscador-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.82);z-index:100080;display:flex;align-items:center;justify-content:center;padding:18px;';
+    ov.innerHTML = `
+      <div style="width:100%;max-width:860px;max-height:88vh;display:flex;flex-direction:column;background:${osc ? '#0b1324' : '#ffffff'};color:${osc ? '#f1f5f9' : '#0f172a'};border:1px solid ${osc ? '#26354d' : '#cbd5e1'};border-radius:16px;box-shadow:0 26px 70px rgba(0,0,0,.6);overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid ${osc ? '#1e293b' : '#e2e8f0'};">
+          <strong style="font-size:16px;font-weight:800;">Foto del artículo</strong>
+          <button type="button" id="sp-fb-cerrar" style="width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#94a3b8;font-size:20px;cursor:pointer;">×</button>
+        </div>
+
+        <div style="padding:14px 18px 10px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid ${osc ? '#1e293b' : '#e2e8f0'};">
+          <div style="display:flex;gap:10px;">
+            <div style="flex:1;position:relative;display:flex;align-items:center;">
+              <span style="position:absolute;left:12px;color:#64748b;font-size:14px;">🔍</span>
+              <input type="text" id="sp-fb-query" placeholder="Escribí el producto (ej: pan, alfajor, coca cola)..." style="width:100%;padding:10px 12px 10px 36px;border-radius:10px;border:1.5px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#060c18' : '#f8fafc'};color:inherit;font-size:14px;outline:none;" />
+            </div>
+            <button type="button" id="sp-fb-btn-buscar" style="padding:10px 20px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-weight:800;font-size:14px;cursor:pointer;">Buscar</button>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button type="button" id="sp-fb-btn-pc" style="padding:7px 12px;border-radius:8px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#111c33' : '#f1f5f9'};color:inherit;font-size:12.5px;font-weight:700;cursor:pointer;">📁 Desde la PC</button>
+            <button type="button" id="sp-fb-btn-pegar" style="padding:7px 12px;border-radius:8px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#111c33' : '#f1f5f9'};color:inherit;font-size:12.5px;font-weight:700;cursor:pointer;">📋 Pegar imagen (Ctrl+V)</button>
+            <span id="sp-fb-estado" style="margin-left:auto;font-size:12px;color:#94a3b8;"></span>
+          </div>
+        </div>
+
+        <div id="sp-fb-grid" style="flex:1;overflow-y:auto;padding:14px 18px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;min-height:280px;"></div>
+
+        <div style="padding:10px 18px;border-top:1px solid ${osc ? '#1e293b' : '#e2e8f0'};font-size:11.5px;color:#94a3b8;">
+          Hacé clic sobre una imagen para seleccionarla. La foto se achica automáticamente y se guarda en el artículo.
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    const inpQ = document.getElementById('sp-fb-query');
+    const grid = document.getElementById('sp-fb-grid');
+    const estado = document.getElementById('sp-fb-estado');
+    inpQ.value = descInicial;
+
+    const cerrar = () => {
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('keydown', onKey);
+      ov.remove();
+    };
+    const onKey = e => { if (e.key === 'Escape') cerrar(); };
+    const onPaste = async e => {
+      const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+      const imgItem = items.find(it => it.type && it.type.startsWith('image/'));
+      if (imgItem) {
+        e.preventDefault();
+        await cargarArchivoImagen(imgItem.getAsFile());
+        cerrar();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('paste', onPaste);
+    ov.onclick = e => { if (e.target === ov) cerrar(); };
+    document.getElementById('sp-fb-cerrar').onclick = cerrar;
+
+    document.getElementById('sp-fb-btn-pc').onclick = () => {
+      const inpFile = document.getElementById('sp-prod-foto-input');
+      if (!inpFile) return;
+      const once = () => { inpFile.removeEventListener('change', once); cerrar(); };
+      inpFile.addEventListener('change', once);
+      inpFile.click();
+    };
+
+    document.getElementById('sp-fb-btn-pegar').onclick = async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.read) {
+          const clipItems = await navigator.clipboard.read();
+          for (const ci of clipItems) {
+            const imgType = ci.types.find(t => t.startsWith('image/'));
+            if (imgType) {
+              const blob = await ci.getType(imgType);
+              await cargarArchivoImagen(blob);
+              cerrar();
+              return;
+            }
+          }
+        }
+        estado.textContent = 'Presioná Ctrl + V en tu teclado para pegar la imagen copiada.';
+      } catch (_) {
+        estado.textContent = 'Presioná Ctrl + V en tu teclado para pegar la imagen copiada.';
+      }
+    };
+
+    const ejecutarBusqueda = async () => {
+      const q = inpQ.value.trim();
+      if (!q) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:50px 10px;">Escribí el nombre del producto arriba (ej: <b>pan</b>) y tocá <b>Buscar</b>.</div>';
+        return;
+      }
+      estado.textContent = 'Buscando imágenes...';
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:50px 10px;">⏳ Buscando fotos relacionadas...</div>';
+      const lista = typeof window.spBuscarImagenesWebGlobal === 'function' ? await window.spBuscarImagenesWebGlobal(q) : await buscarImagenesWeb(q);
+      estado.textContent = lista.length ? `${lista.length} fotos encontradas` : 'Sin resultados';
+      if (!lista.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:40px 12px;line-height:1.5;">No encontramos fotos con ese texto.<br>Verificá tu conexión a Internet o probá con otra palabra (ej: <b>pan</b>, <b>aceite</b>, <b>alfajor</b>).</div>';
+        return;
+      }
+      grid.innerHTML = '';
+      lista.forEach(item => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.title = item.titulo;
+        card.style.cssText = 'height:120px;border-radius:10px;border:2px solid #cbd5e1;background:#ffffff;padding:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:transform .12s,border-color .12s;';
+        card.onmouseenter = () => { card.style.borderColor = '#38bdf8'; card.style.transform = 'scale(1.03)'; };
+        card.onmouseleave = () => { card.style.borderColor = '#cbd5e1'; card.style.transform = 'scale(1)'; };
+
+        const im = document.createElement('img');
+        im.src = item.thumb;
+        im.alt = item.titulo;
+        im.loading = 'lazy';
+        im.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
+        im.onerror = () => card.remove();
+        card.appendChild(im);
+
+        card.onclick = async () => {
+          estado.textContent = 'Descargando y optimizando foto...';
+          let finalImg = item.thumb || item.url;
+          try {
+            let srcRaw = item.url;
+            if (window.spElectron && typeof window.spElectron.descargarImagenBase64 === 'function') {
+              try { srcRaw = await window.spElectron.descargarImagenBase64(item.url); }
+              catch (_) { srcRaw = await window.spElectron.descargarImagenBase64(item.thumb); }
+            }
+            finalImg = await optimizarImagenDataUrl(srcRaw);
+          } catch (_) {}
+          if (typeof onSeleccionarCb === 'function') {
+            onSeleccionarCb(finalImg);
+          } else if (typeof window.spSetImagenProductoFormulario === 'function') {
+            window.spSetImagenProductoFormulario(finalImg);
+          }
+          cerrar();
+        };
+        grid.appendChild(card);
+      });
+      if (restantes > 0) {
+        const verMasWrap = document.createElement('div');
+        verMasWrap.style.cssText = 'grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 10px 10px;';
+
+        const btnVerMas = document.createElement('button');
+        btnVerMas.type = 'button';
+        btnVerMas.textContent = `+ Ver más productos (${Math.min(60, restantes)} de ${restantes} restantes)`;
+        btnVerMas.style.cssText = 'padding:10px 20px;border-radius:999px;border:1.5px solid #0284c7;background:linear-gradient(90deg,#0284c7,#0ea5e9);color:#ffffff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(2,132,199,.35);';
+        btnVerMas.onclick = () => {
+          limiteMostrados += 60;
+          renderGrid();
+        };
+
+        const btnVerTodos = document.createElement('button');
+        btnVerTodos.type = 'button';
+        btnVerTodos.textContent = `Ver todos (${listaFiltrada.length})`;
+        btnVerTodos.style.cssText = `padding:10px 16px;border-radius:999px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#111c33' : '#f1f5f9'};color:inherit;font-size:12.5px;font-weight:700;cursor:pointer;`;
+        btnVerTodos.onclick = () => {
+          limiteMostrados = listaFiltrada.length;
+          renderGrid();
+        };
+
+        verMasWrap.appendChild(btnVerMas);
+        verMasWrap.appendChild(btnVerTodos);
+        grid.appendChild(verMasWrap);
+      }
+      grid.scrollTop = scrollPrev;
+    };
+
+    document.getElementById('sp-fb-btn-buscar').onclick = ejecutarBusqueda;
+    inpQ.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ejecutarBusqueda(); } });
+
+    if (descInicial) ejecutarBusqueda();
+    else {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:50px 10px;">Escribí el nombre del producto arriba (ej: <b>pan</b>) y tocá <b>Buscar</b>.</div>';
+      setTimeout(() => inpQ.focus(), 30);
+    }
+  };
+
+  function inicializarEventosFotoProducto() {
+    const inpFile = document.getElementById('sp-prod-foto-input');
+    const box = document.getElementById('sp-prod-foto-box');
+    const btnCambiar = document.getElementById('sp-prod-foto-btn-cambiar');
+    const btnBuscar = document.getElementById('sp-prod-foto-btn-buscar');
+    const btnQuitar = document.getElementById('sp-prod-foto-quitar');
+
+    if (inpFile && !inpFile.dataset.spInit) {
+      inpFile.dataset.spInit = '1';
+      inpFile.addEventListener('change', async () => {
+        if (inpFile.files && inpFile.files[0]) await cargarArchivoImagen(inpFile.files[0]);
+        inpFile.value = '';
+      });
+    }
+    if (btnCambiar && !btnCambiar.dataset.spInit) {
+      btnCambiar.dataset.spInit = '1';
+      btnCambiar.onclick = () => inpFile && inpFile.click();
+    }
+    if (btnBuscar && !btnBuscar.dataset.spInit) {
+      btnBuscar.dataset.spInit = '1';
+      btnBuscar.onclick = () => window.spAbrirBuscadorFotoProducto();
+    }
+    if (box && !box.dataset.spInit) {
+      box.dataset.spInit = '1';
+      box.onclick = e => {
+        if (e.target && e.target.id === 'sp-prod-foto-quitar') return;
+        window.spAbrirBuscadorFotoProducto();
+      };
+    }
+    if (btnQuitar && !btnQuitar.dataset.spInit) {
+      btnQuitar.dataset.spInit = '1';
+      btnQuitar.onclick = e => {
+        e.stopPropagation();
+        window.spSetImagenProductoFormulario('');
+      };
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializarEventosFotoProducto);
+  else inicializarEventosFotoProducto();
+})();
+
+// === CATALOGO VISUAL DE PRODUCTOS (BUSCAR CON IMAGENES) ===
+(function () {
+  function obtenerProductosCatalogo() {
+    if (typeof spGet === 'function' && typeof SP_KEYS !== 'undefined' && SP_KEYS.PRODUCTOS) {
+      const arr = spGet(SP_KEYS.PRODUCTOS);
+      if (Array.isArray(arr)) return arr;
+    }
+    if (typeof productos !== 'undefined' && Array.isArray(productos)) return productos;
+    return [];
+  }
+
+  function agregarUnaUnidadAlTicketReal(codigo) {
+    const cod = String(codigo || '').trim();
+    if (!cod) return;
+    const inp = document.getElementById('input-codigo');
+    const btn = document.getElementById('btn-agregar-cod');
+    if (inp) {
+      inp.value = cod;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      if (btn) {
+        btn.click();
+      } else {
+        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      }
+      return;
+    }
+    if (typeof spRapidosAgregar === 'function') spRapidosAgregar(cod);
+  }
+
+  function leerItemsInicialesDelTicket() {
+    const mapa = new Map();
+    const catalogo = obtenerProductosCatalogo();
+    const porCodigo = new Map(catalogo.map(p => [String(p && p.codigo), p]));
+    try {
+      const filas = document.querySelectorAll('#tabla-ticket tr');
+      filas.forEach(tr => {
+        const txt = String(tr.textContent || '');
+        for (const [cod, prod] of porCodigo.entries()) {
+          if (!cod || !txt.includes(cod)) continue;
+          const inp = tr.querySelector('input[type="number"], input[type="text"]');
+          let cant = inp ? (parseFloat(inp.value) || 1) : 1;
+          if (!inp) {
+            const m = txt.match(/[-−]\s*(\d+(?:[.,]\d+)?)\s*\+/);
+            if (m) cant = parseFloat(m[1].replace(',', '.')) || 1;
+          }
+          mapa.set(cod, {
+            codigo: cod,
+            desc: String(prod.desc || cod),
+            precio: Number(prod.venta || 0),
+            cant,
+            imagen: String(prod.imagen || '')
+          });
+          break;
+        }
+      });
+    } catch (_) {}
+    return mapa;
+  }
+
+  function guardarImagenEnProductoDirecto(codigo, dataUrl) {
+    const cod = String(codigo || '').trim();
+    if (!cod) return;
+    if (typeof spGet === 'function' && typeof spSet === 'function' && typeof SP_KEYS !== 'undefined' && SP_KEYS.PRODUCTOS) {
+      const lista = spGet(SP_KEYS.PRODUCTOS) || [];
+      const idx = lista.findIndex(x => String(x && x.codigo) === cod);
+      if (idx >= 0) {
+        lista[idx].imagen = String(dataUrl || '');
+        spSet(SP_KEYS.PRODUCTOS, lista);
+      }
+    }
+    if (typeof productos !== 'undefined' && Array.isArray(productos)) {
+      const pMem = productos.find(x => String(x && x.codigo) === cod);
+      if (pMem) pMem.imagen = String(dataUrl || '');
+    }
+    if (typeof spRenderTablaProductos === 'function') {
+      try { spRenderTablaProductos(); } catch (_) {}
+    }
+    if (typeof spRapidosRender === 'function') {
+      try { spRapidosRender(); } catch (_) {}
+    }
+  }
+
+  function abrirEdicionProductoDesdeCatalogo(codigo, onGuardado) {
+    const cod = String(codigo || '').trim();
+    if (!cod) return;
+    const lista = obtenerProductosCatalogo();
+    const prod = lista.find(x => String(x && x.codigo) === cod);
+    if (!prod) return;
+
+    if (typeof window.spAbrirBuscadorFotoProducto === 'function') {
+      const origSet = window.spSetImagenProductoFormulario;
+      const aplicar = function (dataUrl) {
+        window.spSetImagenProductoFormulario = origSet;
+        guardarImagenEnProductoDirecto(cod, dataUrl);
+        prod.imagen = String(dataUrl || '');
+        if (typeof onGuardado === 'function') onGuardado(dataUrl);
+      };
+      window.spSetImagenProductoFormulario = aplicar;
+      window.spAbrirBuscadorFotoProducto(prod.desc || cod, aplicar);
+      const ovFoto = document.getElementById('sp-foto-buscador-overlay');
+      if (ovFoto) {
+        const obs = new MutationObserver(() => {
+          if (!document.getElementById('sp-foto-buscador-overlay')) {
+            window.spSetImagenProductoFormulario = origSet;
+            obs.disconnect();
+          }
+        });
+        obs.observe(document.body, { childList: true });
+      }
+    }
+  }
+
+  window.spAbrirCatalogoImagenes = function () {
+    const prev = document.getElementById('sp-catalogo-visual-overlay');
+    if (prev) prev.remove();
+
+    const osc = document.body.classList.contains('dark') || document.body.classList.contains('dark-mode');
+    const todos = obtenerProductosCatalogo();
+
+    const deptosSet = new Set(['Todas']);
+    todos.forEach(p => {
+      const d = String(p && p.depto ? p.depto : '').trim();
+      if (d) deptosSet.add(d);
+    });
+    const deptos = Array.from(deptosSet);
+    let deptoActivo = 'Todas';
+    let indiceActivo = 0;
+    let listaFiltrada = [];
+    let cerrando = false;
+
+    const inicialesMap = leerItemsInicialesDelTicket();
+    const carritoMap = new Map();
+    inicialesMap.forEach((v, k) => carritoMap.set(k, Object.assign({}, v)));
+    let carritoMinimizado = false;
+
+    const ov = document.createElement('div');
+    ov.id = 'sp-catalogo-visual-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,.82);z-index:100060;display:flex;align-items:center;justify-content:center;padding:18px;';
+    ov.innerHTML = `
+      <div style="position:relative;width:100%;max-width:1180px;height:88vh;display:flex;flex-direction:column;background:${osc ? '#0b1324' : '#ffffff'};color:${osc ? '#f1f5f9' : '#0f172a'};border:1px solid ${osc ? '#26354d' : '#cbd5e1'};border-radius:16px;box-shadow:0 26px 70px rgba(0,0,0,.62);overflow:hidden;">
+        <div style="padding:14px 18px 10px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid ${osc ? '#1e293b' : '#e2e8f0'};">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="flex:1;position:relative;display:flex;align-items:center;">
+              <span style="position:absolute;left:14px;color:#64748b;font-size:15px;">🔍</span>
+              <input type="text" id="sp-cv-buscar" placeholder="Buscar por nombre, marca o código..." style="width:100%;padding:11px 14px 11px 40px;border-radius:11px;border:1.5px solid #0284c7;background:${osc ? '#060c18' : '#f8fafc'};color:inherit;font-size:14.5px;outline:none;" />
+            </div>
+            <button type="button" id="sp-cv-cerrar" title="Cerrar (Esc)" style="width:36px;height:36px;border-radius:10px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:transparent;color:#94a3b8;font-size:20px;cursor:pointer;">×</button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div id="sp-cv-deptos" style="display:flex;flex-wrap:wrap;gap:7px;flex:1;"></div>
+            <button type="button" id="sp-cv-btn-autofotos" title="Buscar y asignar imágenes automáticamente a todos los productos que no tienen foto" style="padding:6px 13px;border-radius:999px;border:1px solid #0284c7;background:linear-gradient(90deg,#0284c7,#0ea5e9);color:#ffffff;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(2,132,199,.35);flex-shrink:0;">✨ Completar fotos</button>
+          </div>
+        </div>
+
+        <div id="sp-cv-grid" style="flex:1;overflow-y:auto;padding:14px 18px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(174px,1fr));gap:12px;align-content:start;"></div>
+
+        <!-- CARRITO FLOTANTE ARRIBA A LA IZQUIERDA -->
+        <div id="sp-cv-carrito-flotante" style="position:fixed;left:16px;top:46px;width:345px;max-width:34vw;max-height:calc(100vh - 96px);display:none;flex-direction:column;border-radius:14px;border:1.5px solid #10b981;background:${osc ? 'rgba(8,16,32,.97)' : 'rgba(255,255,255,.98)'};box-shadow:0 18px 45px rgba(0,0,0,.65);z-index:25;overflow:hidden;">
+          <div id="sp-cv-cf-header" style="padding:10px 12px;background:linear-gradient(90deg,rgba(16,185,129,.22),rgba(2,132,199,.18));border-bottom:1px solid ${osc ? '#1e293b' : '#cbd5e1'};display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;">
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span style="font-size:16px;">🛒</span>
+              <div>
+                <div id="sp-cv-cf-titulo" style="font-size:12.5px;font-weight:900;color:#34d399;">0 productos cargados</div>
+                <div id="sp-cv-cf-sub" style="font-size:10.5px;color:#94a3b8;">Tocá imágenes para seguir sumando</div>
+              </div>
+            </div>
+            <button type="button" id="sp-cv-cf-min" style="padding:3px 8px;border-radius:7px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:rgba(15,23,42,.5);color:#e2e8f0;font-size:11px;font-weight:800;cursor:pointer;">−</button>
+          </div>
+          <div id="sp-cv-cf-lista" style="flex:1;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 230px);"></div>
+          <div id="sp-cv-cf-footer" style="padding:9px 12px;border-top:1px solid ${osc ? '#1e293b' : '#cbd5e1'};background:${osc ? '#0b162b' : '#f1f5f9'};display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <div style="font-size:10px;color:#94a3b8;font-weight:700;">TOTAL</div>
+              <div id="sp-cv-cf-total" style="font-size:16px;font-weight:900;color:#34d399;white-space:nowrap;">$ 0,00</div>
+            </div>
+            <button type="button" id="sp-cv-cf-listo" style="padding:8px 13px;border-radius:9px;border:none;background:#10b981;color:#ffffff;font-size:12px;font-weight:900;cursor:pointer;box-shadow:0 3px 10px rgba(16,185,129,.4);">✓ Volver al ticket</button>
+          </div>
+        </div>
+
+        <div style="padding:9px 18px;border-top:1px solid ${osc ? '#1e293b' : '#e2e8f0'};display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;font-size:11.5px;color:#94a3b8;">
+          <span><b>Clic en imagen</b> agrega al carrito · <b>F2</b> editar foto · <b>Flechas</b> moverse · <b>Esc</b> volver al ticket</span>
+          <span id="sp-cv-contador"></span>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    const inpBuscar = document.getElementById('sp-cv-buscar');
+    const barDeptos = document.getElementById('sp-cv-deptos');
+    const btnAutoFotos = document.getElementById('sp-cv-btn-autofotos');
+    if (btnAutoFotos) {
+      let ejecutandoAuto = false;
+      let cancelarAuto = false;
+      btnAutoFotos.onclick = async () => {
+        if (ejecutandoAuto) {
+          cancelarAuto = true;
+          btnAutoFotos.textContent = '⏳ Deteniendo...';
+          return;
+        }
+        const todos = obtenerProductosCatalogo();
+        const sinFoto = todos.filter(p => p && !String(p.imagen || '').trim());
+        if (!sinFoto.length) {
+          alert('¡Todos los productos del catálogo ya tienen imagen asignada!');
+          return;
+        }
+        if (!confirm(`Se encontraron ${sinFoto.length} productos sin imagen.\n¿Deseas buscar y asignar sus fotos automáticamente ahora?`)) return;
+
+        ejecutandoAuto = true;
+        cancelarAuto = false;
+        btnAutoFotos.style.background = 'linear-gradient(90deg,#e11d48,#f43f5e)';
+        btnAutoFotos.style.borderColor = '#fb7185';
+        let completados = 0;
+
+        for (let i = 0; i < sinFoto.length; i++) {
+          if (cancelarAuto || !document.getElementById('sp-catalogo-visual-overlay')) break;
+          const prod = sinFoto[i];
+          const cod = String(prod.codigo || '').trim();
+          const consulta = String(prod.desc || cod).trim();
+          btnAutoFotos.textContent = `⏹ Detener (${i + 1}/${sinFoto.length})`;
+
+          try {
+            const resultados = typeof window.spBuscarImagenesWebGlobal === 'function'
+              ? await window.spBuscarImagenesWebGlobal(consulta)
+              : [];
+            if (Array.isArray(resultados) && resultados.length > 0) {
+              for (const item of resultados.slice(0, 3)) {
+                try {
+                  let srcRaw = item.url || item.thumb;
+                  if (window.spElectron && typeof window.spElectron.descargarImagenBase64 === 'function') {
+                    try { srcRaw = await window.spElectron.descargarImagenBase64(item.url); }
+                    catch (_) { srcRaw = await window.spElectron.descargarImagenBase64(item.thumb); }
+                  }
+                  const finalImg = typeof window.spOptimizarImagenDataUrlGlobal === 'function'
+                    ? await window.spOptimizarImagenDataUrlGlobal(srcRaw)
+                    : srcRaw;
+                  if (finalImg && String(finalImg).length > 80) {
+                    guardarImagenEnProductoDirecto(cod, finalImg);
+                    prod.imagen = String(finalImg);
+                    completados++;
+                    if (typeof renderTodo === 'function') renderTodo();
+                    break;
+                  }
+                } catch (_) {}
+              }
+            }
+          } catch (_) {}
+          await new Promise(r => setTimeout(r, 250));
+        }
+
+        ejecutandoAuto = false;
+        btnAutoFotos.style.background = 'linear-gradient(90deg,#0284c7,#0ea5e9)';
+        btnAutoFotos.style.borderColor = '#0284c7';
+        btnAutoFotos.textContent = '✨ Completar fotos';
+        if (typeof renderTodo === 'function') renderTodo();
+        alert(`Proceso finalizado: se agregaron fotos a ${completados} de ${sinFoto.length} productos.`);
+      };
+    }
+    const grid = document.getElementById('sp-cv-grid');
+    const contador = document.getElementById('sp-cv-contador');
+
+    const cfBox = document.getElementById('sp-cv-carrito-flotante');
+    const cfTitulo = document.getElementById('sp-cv-cf-titulo');
+    const cfSub = document.getElementById('sp-cv-cf-sub');
+    const cfLista = document.getElementById('sp-cv-cf-lista');
+    const cfFooter = document.getElementById('sp-cv-cf-footer');
+    const cfTotal = document.getElementById('sp-cv-cf-total');
+    const cfBtnMin = document.getElementById('sp-cv-cf-min');
+    const btnListo = document.getElementById('sp-cv-cf-listo');
+
+    const volcarAlTicketYcerrar = async () => {
+      if (cerrando) return;
+      cerrando = true;
+      document.removeEventListener('keydown', onKey);
+      if (btnListo) {
+        btnListo.disabled = true;
+        btnListo.textContent = '⏳ Cargando al ticket...';
+      }
+
+      const actualesEnTicket = leerItemsInicialesDelTicket();
+
+      for (const [cod, it] of carritoMap.entries()) {
+        const cantDeseada = Math.max(0, Number(it.cant) || 0);
+        const yaEnTicket = actualesEnTicket.has(cod) ? (Number(actualesEnTicket.get(cod).cant) || 0) : 0;
+        const faltan = Math.round(cantDeseada - yaEnTicket);
+        for (let k = 0; k < faltan; k++) {
+          agregarUnaUnidadAlTicketReal(cod);
+          await new Promise(r => setTimeout(r, 35));
+        }
+      }
+
+      ov.remove();
+    };
+
+    const fmtPrecio = n => {
+      const val = Number(n || 0);
+      return '$ ' + val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+
+    const SP_CV_FAVS_KEY = 'sp_productos_favoritos_v1';
+    const leerFavoritosSet = () => {
+      const set = new Set();
+      try {
+        const arr = JSON.parse(localStorage.getItem(SP_CV_FAVS_KEY) || '[]');
+        if (Array.isArray(arr)) arr.forEach(c => { if (c) set.add(String(c).trim()); });
+      } catch (_) {}
+      try {
+        const prods = typeof spGet === 'function' ? spGet(SP_KEYS.PRODUCTOS) : JSON.parse(localStorage.getItem('sp_productos') || '[]');
+        if (Array.isArray(prods)) prods.forEach(p => { if (p && p.favorito && p.codigo) set.add(String(p.codigo).trim()); });
+      } catch (_) {}
+      return set;
+    };
+    const toggleFavoritoProducto = (cod) => {
+      const c = String(cod || '').trim();
+      if (!c) return false;
+      const set = leerFavoritosSet();
+      const nuevoEstado = !set.has(c);
+      if (nuevoEstado) set.add(c); else set.delete(c);
+      try { localStorage.setItem(SP_CV_FAVS_KEY, JSON.stringify(Array.from(set))); } catch (_) {}
+      try {
+        const prods = typeof spGet === 'function' ? spGet(SP_KEYS.PRODUCTOS) : JSON.parse(localStorage.getItem('sp_productos') || '[]');
+        if (Array.isArray(prods)) {
+          const ix = prods.findIndex(p => String(p && p.codigo || '').trim() === c);
+          if (ix >= 0) {
+            prods[ix].favorito = nuevoEstado;
+            if (typeof spSet === 'function') spSet(SP_KEYS.PRODUCTOS, prods);
+            else localStorage.setItem('sp_productos', JSON.stringify(prods));
+          }
+        }
+      } catch (_) {}
+      return nuevoEstado;
+    };
+    let codigoSeleccionadoCarrito = null;
+
+    const sumarProductoAlCarrito = (prodObj) => {
+      codigoSeleccionadoCarrito = String(prodObj && prodObj.codigo || '').trim() || codigoSeleccionadoCarrito;
+      const cod = String(prodObj.codigo || '').trim();
+      if (!cod) return;
+      const prev = carritoMap.get(cod);
+      let nuevaCant = 1;
+      if (prev) {
+        prev.cant += 1;
+        nuevaCant = prev.cant;
+        prev.imagen = String(prodObj.imagen || prev.imagen || '');
+      } else {
+        carritoMap.set(cod, {
+          codigo: cod,
+          desc: String(prodObj.desc || cod),
+          precio: Number(prodObj.venta || 0),
+          cant: 1,
+          imagen: String(prodObj.imagen || '')
+        });
+      }
+      const card = Array.from(grid.querySelectorAll('[data-cod]')).find(el => el.dataset.cod === cod);
+      if (card) {
+        card.dataset.enCarrito = '1';
+        card.style.borderColor = '#10b981';
+        const imgWrap = card.firstElementChild;
+        if (imgWrap) {
+          let badge = imgWrap.querySelector('.sp-cv-badge-carrito');
+          if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'sp-cv-badge-carrito';
+            badge.style.cssText = 'position:absolute;top:7px;left:7px;padding:2px 7px;border-radius:6px;background:#10b981;color:#fff;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.25);';
+            imgWrap.appendChild(badge);
+          }
+          badge.textContent = `En carrito (${nuevaCant})`;
+        }
+      }
+      renderCarritoFlotante();
+    };
+
+    const renderCarritoFlotante = () => {
+      const items = Array.from(carritoMap.values());
+      if (!items.length) {
+        cfBox.style.display = 'none';
+        return;
+      }
+      cfBox.style.display = 'flex';
+
+      const totalArt = items.length;
+      const totalUnid = items.reduce((a, b) => a + (Number(b.cant) || 0), 0);
+      const totalMonto = items.reduce((a, b) => a + ((Number(b.precio) || 0) * (Number(b.cant) || 0)), 0);
+
+      cfTitulo.textContent = `🛒 ${totalArt} ${totalArt === 1 ? 'artículo' : 'artículos'} (${totalUnid} unid.)`;
+      cfSub.textContent = carritoMinimizado ? `Total: ${fmtPrecio(totalMonto)} — clic para expandir` : 'Tocá más fotos para seguir sumando';
+      cfTotal.textContent = fmtPrecio(totalMonto);
+      cfBtnMin.textContent = carritoMinimizado ? '+' : '−';
+      cfLista.style.display = carritoMinimizado ? 'none' : 'flex';
+      cfFooter.style.display = carritoMinimizado ? 'none' : 'flex';
+
+      cfLista.innerHTML = '';
+      items.forEach(it => {
+        const sub = (Number(it.precio) || 0) * (Number(it.cant) || 0);
+        if (!codigoSeleccionadoCarrito || !carritoMap.has(codigoSeleccionadoCarrito)) {
+          const keys = Array.from(carritoMap.keys());
+          codigoSeleccionadoCarrito = keys.length ? keys[keys.length - 1] : null;
+        }
+        const esSelCarrito = String(it.codigo) === String(codigoSeleccionadoCarrito);
+        const row = document.createElement('div');
+        row.dataset.codCarrito = String(it.codigo);
+        row.style.cssText = `padding:6px 8px;border-radius:9px;border:${esSelCarrito ? '2px solid #38bdf8' : ('1px solid ' + (osc ? '#1e293b' : '#cbd5e1'))};background:${esSelCarrito ? (osc ? '#172a4a' : '#e0f2fe') : (osc ? '#0f1a2e' : '#ffffff')};box-shadow:${esSelCarrito ? '0 0 0 2px rgba(56,189,248,.22)' : 'none'};display:flex;align-items:center;gap:7px;cursor:pointer;transition:all .12s ease;`;
+        row.onclick = (ev) => {
+          if (ev.target && ev.target.tagName === 'BUTTON') return;
+          codigoSeleccionadoCarrito = String(it.codigo);
+          renderCarritoFlotante();
+        };
+
+        const thumb = document.createElement('div');
+        thumb.style.cssText = 'width:32px;height:32px;border-radius:6px;background:#ffffff;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;padding:2px;';
+        thumb.innerHTML = it.imagen
+          ? `<img src="${it.imagen}" style="max-width:100%;max-height:100%;object-fit:contain;" />`
+          : '<span style="font-size:15px;">📦</span>';
+        row.appendChild(thumb);
+
+        const info = document.createElement('div');
+        info.style.cssText = 'flex:1;min-width:0;';
+        info.innerHTML = `
+          <div style="font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${it.desc}">${it.desc}</div>
+          <div style="font-size:10.5px;color:#38bdf8;font-weight:800;">${fmtPrecio(sub)}</div>
+        `;
+        row.appendChild(info);
+
+        const ctrls = document.createElement('div');
+        ctrls.style.cssText = 'display:flex;align-items:center;gap:3px;flex-shrink:0;';
+
+        const bMenos = document.createElement('button');
+        bMenos.type = 'button';
+        bMenos.textContent = '−';
+        bMenos.style.cssText = `width:21px;height:21px;border-radius:5px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:transparent;color:inherit;font-weight:900;cursor:pointer;`;
+        bMenos.onclick = () => {
+          if (it.cant <= 1) carritoMap.delete(it.codigo);
+          else it.cant -= 1;
+          renderTodo();
+        };
+
+        const cTxt = document.createElement('span');
+        cTxt.textContent = String(it.cant);
+        cTxt.style.cssText = 'min-width:18px;text-align:center;font-size:11.5px;font-weight:900;';
+
+        const bMas = document.createElement('button');
+        bMas.type = 'button';
+        bMas.textContent = '+';
+        bMas.style.cssText = 'width:21px;height:21px;border-radius:5px;border:none;background:#10b981;color:#fff;font-weight:900;cursor:pointer;';
+        bMas.onclick = () => {
+          it.cant += 1;
+          renderTodo();
+        };
+
+        const bDel = document.createElement('button');
+        bDel.type = 'button';
+        bDel.textContent = '✕';
+        bDel.title = 'Quitar';
+        bDel.style.cssText = 'width:18px;height:21px;border:none;background:transparent;color:#fb7185;font-size:11px;font-weight:900;cursor:pointer;';
+        bDel.onclick = () => {
+          carritoMap.delete(it.codigo);
+          renderTodo();
+        };
+
+        ctrls.appendChild(bMenos);
+        ctrls.appendChild(cTxt);
+        ctrls.appendChild(bMas);
+        ctrls.appendChild(bDel);
+        row.appendChild(ctrls);
+
+        cfLista.appendChild(row);
+      });
+      cfLista.scrollTop = cfLista.scrollHeight;
+    };
+
+    let limiteMostrados = 60;
+    const renderDeptos = () => {
+      barDeptos.innerHTML = '';
+      const favsCount = leerFavoritosSet().size;
+      const listaDeptosConFav = [...deptos.filter(d => d !== 'Favoritos'), 'Favoritos'];
+      listaDeptosConFav.forEach(dep => {
+        const activo = dep === deptoActivo;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = dep === 'Favoritos' ? ('❤️ Favoritos' + (favsCount > 0 ? ' (' + favsCount + ')' : '')) : dep;
+        b.style.cssText = `padding:5px 12px;border-radius:999px;border:1px solid ${activo ? '#0284c7' : (osc ? '#334155' : '#cbd5e1')};background:${activo ? '#0284c7' : (osc ? '#111c33' : '#f1f5f9')};color:${activo ? '#ffffff' : 'inherit'};font-size:12px;font-weight:700;cursor:pointer;`;
+        b.onclick = () => {
+          deptoActivo = dep;
+          limiteMostrados = 60;
+          indiceActivo = 0;
+          renderDeptos();
+          renderGrid();
+        };
+        barDeptos.appendChild(b);
+      });
+    };
+
+    const renderGrid = () => {
+      const scrollPrev = grid.scrollTop;
+      const q = inpBuscar.value.trim().toLowerCase();
+      const listaActualizada = obtenerProductosCatalogo();
+
+      listaFiltrada = listaActualizada.filter(p => {
+        if (!p) return false;
+        if (deptoActivo === 'Favoritos') { if (!leerFavoritosSet().has(String(p.codigo || '').trim())) return false; } else if (deptoActivo !== 'Todas' && String(p.depto || 'General') !== deptoActivo) return false;
+        if (!q) return true;
+        const txt = `${p.desc || ''} ${p.codigo || ''} ${p.depto || ''}`.toLowerCase();
+        return txt.includes(q);
+      });
+
+      const mostrados = listaFiltrada.slice(0, limiteMostrados);
+      const restantes = Math.max(0, listaFiltrada.length - mostrados.length);
+      if (indiceActivo >= mostrados.length) indiceActivo = Math.max(0, mostrados.length - 1);
+      contador.innerHTML = '';
+      const spanInfo = document.createElement('span');
+      spanInfo.textContent = `Mostrando ${mostrados.length} de ${listaFiltrada.length}`;
+      contador.appendChild(spanInfo);
+      if (restantes > 0) {
+        const btnFooterVerMas = document.createElement('button');
+        btnFooterVerMas.type = 'button';
+        btnFooterVerMas.textContent = `+ Ver más (${Math.min(60, restantes)})`;
+        btnFooterVerMas.style.cssText = 'margin-left:8px;padding:3px 10px;border-radius:999px;border:1px solid #0284c7;background:#0284c7;color:#ffffff;font-size:11px;font-weight:800;cursor:pointer;';
+        btnFooterVerMas.onclick = () => {
+          limiteMostrados += 60;
+          renderGrid();
+        };
+        contador.appendChild(btnFooterVerMas);
+      }
+
+      if (!mostrados.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:60px 10px;">No se encontraron productos con ese filtro.</div>';
+        return;
+      }
+
+      grid.innerHTML = '';
+      mostrados.forEach((p, idx) => {
+        const cod = String(p.codigo || '');
+        const seleccionado = idx === indiceActivo;
+        const itemEnCarrito = carritoMap.get(cod);
+        const cantEnTicket = itemEnCarrito ? Number(itemEnCarrito.cant) : 0;
+        const stockNum = Number(p.stock || 0);
+
+        const card = document.createElement('div');
+        card.dataset.idx = String(idx); card.dataset.cod = cod; card.dataset.enCarrito = cantEnTicket > 0 ? '1' : '0'; card.dataset.enCarrito = cantEnTicket > 0 ? '1' : '0';
+        card.style.cssText = `position:relative;min-height:208px;display:flex;flex-direction:column;border-radius:12px;border:1.5px solid ${cantEnTicket > 0 ? '#10b981' : (seleccionado ? '#38bdf8' : (osc ? '#24324a' : '#cbd5e1'))};background:${osc ? '#0f1a2e' : '#f8fafc'};overflow:hidden;cursor:pointer;contain:layout style paint;will-change:border-color;`;
+
+        const imgWrap = document.createElement('div');
+        imgWrap.style.cssText = `position:relative;height:112px;flex-shrink:0;background:${p.imagen ? '#ffffff' : (osc ? '#0b1324' : '#e2e8f0')};display:flex;align-items:center;justify-content:center;padding:8px;`;
+
+        if (p.imagen) {
+          const im = document.createElement('img');
+          im.loading = 'lazy';
+          im.decoding = 'async';
+          im.src = p.imagen;
+          im.alt = p.desc || cod;
+          im.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
+          imgWrap.appendChild(im);
+        } else {
+          imgWrap.innerHTML = '<span style="font-size:34px;opacity:0.35;">📦</span>';
+        }
+
+        if (cantEnTicket > 0) {
+          const badge = document.createElement('span');
+          badge.className = 'sp-cv-badge-carrito';
+          badge.textContent = `En carrito (${cantEnTicket})`;
+          badge.style.cssText = 'position:absolute;top:7px;left:7px;padding:2px 7px;border-radius:6px;background:#10b981;color:#fff;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.25);';
+          imgWrap.appendChild(badge);
+        }
+
+        const esFav = leerFavoritosSet().has(cod);
+        const btnFav = document.createElement('button');
+        btnFav.type = 'button';
+        btnFav.title = esFav ? 'Quitar de Favoritos' : 'Agregar a Favoritos';
+        btnFav.textContent = esFav ? '♥' : '♡';
+        btnFav.style.cssText = `position:absolute;top:7px;right:7px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(148,163,184,.45);background:rgba(15,23,42,.84);color:${esFav ? '#ef4444' : '#e2e8f0'};font-size:16px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.28);z-index:3;`;
+        btnFav.onclick = e => {
+          e.stopPropagation();
+          toggleFavoritoProducto(cod);
+          renderDeptos();
+          renderGrid();
+        };
+        imgWrap.appendChild(btnFav);
+
+        const btnEdit = document.createElement('button');
+        btnEdit.type = 'button';
+        btnEdit.title = 'Editar foto del producto (F2)';
+        btnEdit.innerHTML = '✏️';
+        btnEdit.style.cssText = 'position:absolute;top:39px;right:7px;width:27px;height:27px;border-radius:50%;border:1px solid rgba(148,163,184,.5);background:rgba(15,23,42,.86);color:#fff;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2;';
+        btnEdit.onclick = e => {
+          e.stopPropagation();
+          abrirEdicionProductoDesdeCatalogo(cod, (nuevaFoto) => {
+            const itC = carritoMap.get(cod);
+            if (itC) itC.imagen = String(nuevaFoto || '');
+            renderTodo();
+          });
+        };
+
+        const btnAdd = document.createElement('button');
+        btnAdd.type = 'button';
+        btnAdd.title = 'Sumar +1 al carrito';
+        btnAdd.textContent = '+';
+        btnAdd.style.cssText = 'position:absolute;top:71px;right:7px;width:27px;height:27px;border-radius:50%;border:none;background:#10b981;color:#fff;font-size:18px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(16,185,129,.45);z-index:2;';
+        btnAdd.onclick = e => {
+          e.stopPropagation();
+          indiceActivo = idx;
+          sumarProductoAlCarrito(p);
+        };
+
+        imgWrap.appendChild(btnEdit);
+        imgWrap.appendChild(btnAdd);
+        card.appendChild(imgWrap);
+
+        const body = document.createElement('div');
+        body.style.cssText = 'padding:9px 10px 10px;display:flex;flex-direction:column;gap:4px;flex:1;justify-content:space-between;';
+        body.innerHTML = `
+          <div>
+            <div style="font-size:12.5px;font-weight:800;line-height:1.25;min-height:31px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${String(p.desc || cod)}</div>
+            <div style="font-size:10.5px;color:#64748b;font-family:monospace;margin-top:2px;">${cod}</div>
+          </div>
+          <div style="padding-top:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <strong style="font-size:13.5px;color:#38bdf8;font-weight:900;">${fmtPrecio(p.venta)}</strong>
+            <span style="padding:2px 6px;border-radius:5px;background:${stockNum > 0 ? 'rgba(148,163,184,.16)' : 'rgba(244,63,94,.2)'};color:${stockNum > 0 ? '#94a3b8' : '#fb7185'};font-size:10px;font-weight:700;">Stock ${stockNum}</span>
+          </div>
+        `;
+        card.appendChild(body);
+
+        card.onclick = () => {
+          indiceActivo = idx;
+          sumarProductoAlCarrito(p);
+        };
+
+        grid.appendChild(card);
+      });
+      if (restantes > 0) {
+        const verMasWrap = document.createElement('div');
+        verMasWrap.style.cssText = 'grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 10px 10px;';
+
+        const btnVerMas = document.createElement('button');
+        btnVerMas.type = 'button';
+        btnVerMas.textContent = `+ Ver más productos (${Math.min(60, restantes)} de ${restantes} restantes)`;
+        btnVerMas.style.cssText = 'padding:10px 20px;border-radius:999px;border:1.5px solid #0284c7;background:linear-gradient(90deg,#0284c7,#0ea5e9);color:#ffffff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(2,132,199,.35);';
+        btnVerMas.onclick = () => {
+          limiteMostrados += 60;
+          renderGrid();
+        };
+
+        const btnVerTodos = document.createElement('button');
+        btnVerTodos.type = 'button';
+        btnVerTodos.textContent = `Ver todos (${listaFiltrada.length})`;
+        btnVerTodos.style.cssText = `padding:10px 16px;border-radius:999px;border:1px solid ${osc ? '#334155' : '#cbd5e1'};background:${osc ? '#111c33' : '#f1f5f9'};color:inherit;font-size:12.5px;font-weight:700;cursor:pointer;`;
+        btnVerTodos.onclick = () => {
+          limiteMostrados = listaFiltrada.length;
+          renderGrid();
+        };
+
+        verMasWrap.appendChild(btnVerMas);
+        verMasWrap.appendChild(btnVerTodos);
+        grid.appendChild(verMasWrap);
+      }
+      grid.scrollTop = scrollPrev;
+    };
+
+    const renderTodo = () => {
+      renderGrid();
+      renderCarritoFlotante();
+    };
+
+    const moverSeleccionRapida = (nuevoIdx) => {
+      const cards = grid.querySelectorAll('[data-idx]');
+      if (!cards.length) return;
+      const clamped = Math.max(0, Math.min(cards.length - 1, nuevoIdx));
+      if (clamped === indiceActivo) return;
+
+      const prevCard = cards[indiceActivo];
+      if (prevCard) {
+        const tieneCarrito = prevCard.dataset.enCarrito === '1';
+        prevCard.style.borderColor = tieneCarrito ? '#10b981' : (osc ? '#24324a' : '#cbd5e1');
+        prevCard.style.boxShadow = 'none';
+        prevCard.style.transform = 'none';
+      }
+
+      indiceActivo = clamped;
+      const nextCard = cards[indiceActivo];
+      if (nextCard) {
+        nextCard.style.borderColor = '#38bdf8';
+        nextCard.style.boxShadow = '0 0 0 2px rgba(56,189,248,0.45)';
+        nextCard.style.transform = 'translateY(-1px)';
+        nextCard.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      }
+    };
+
+    const calcularColumnasGrid = () => {
+      const cards = grid.querySelectorAll('[data-idx]');
+      if (cards.length < 2) return 1;
+      const top0 = cards[0].offsetTop;
+      let cols = 1;
+      while (cols < cards.length && cards[cols].offsetTop === top0) cols++;
+      return Math.max(1, cols);
+    };
+
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); volcarAlTicketYcerrar(); return; }
+      const tagActivo = document.activeElement && document.activeElement.tagName;
+      const escribiendoEnInput = tagActivo === 'INPUT' || tagActivo === 'TEXTAREA';
+      if ((e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') && (!escribiendoEnInput || !inpBuscar.value.trim())) {
+        if (carritoMap.size > 0) {
+          e.preventDefault();
+          const codTarget = (codigoSeleccionadoCarrito && carritoMap.has(codigoSeleccionadoCarrito))
+            ? codigoSeleccionadoCarrito
+            : Array.from(carritoMap.keys()).pop();
+          const itTarget = carritoMap.get(codTarget);
+          if (itTarget) {
+            codigoSeleccionadoCarrito = codTarget;
+            itTarget.cant += 1;
+            renderTodo();
+          }
+          return;
+        }
+      }
+      if ((e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') && (!escribiendoEnInput || !inpBuscar.value.trim())) {
+        if (carritoMap.size > 0) {
+          e.preventDefault();
+          const codTarget = (codigoSeleccionadoCarrito && carritoMap.has(codigoSeleccionadoCarrito))
+            ? codigoSeleccionadoCarrito
+            : Array.from(carritoMap.keys()).pop();
+          const itTarget = carritoMap.get(codTarget);
+          if (itTarget) {
+            if (itTarget.cant <= 1) {
+              carritoMap.delete(codTarget);
+              const remKeys = Array.from(carritoMap.keys());
+              codigoSeleccionadoCarrito = remKeys.length ? remKeys[remKeys.length - 1] : null;
+            } else {
+              itTarget.cant -= 1;
+              codigoSeleccionadoCarrito = codTarget;
+            }
+            renderTodo();
+          }
+          return;
+        }
+      }
+      const mostrados = listaFiltrada.slice(0, limiteMostrados);
+      if (!mostrados.length) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); moverSeleccionRapida(indiceActivo + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); moverSeleccionRapida(indiceActivo - 1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); moverSeleccionRapida(indiceActivo + calcularColumnasGrid()); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); moverSeleccionRapida(indiceActivo - calcularColumnasGrid()); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        const sel = mostrados[indiceActivo];
+        if (!sel) return;
+        sumarProductoAlCarrito(sel);
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        const sel = mostrados[indiceActivo];
+        if (!sel) return;
+        abrirEdicionProductoDesdeCatalogo(sel.codigo, () => renderTodo());
+      }
+    };
+
+    document.addEventListener('keydown', onKey);
+    ov.onclick = e => { if (e.target === ov) volcarAlTicketYcerrar(); };
+    document.getElementById('sp-cv-cerrar').onclick = volcarAlTicketYcerrar;
+    btnListo.onclick = volcarAlTicketYcerrar;
+    document.getElementById('sp-cv-cf-header').onclick = e => {
+      if (e.target && e.target.id === 'sp-cv-cf-min') return;
+      carritoMinimizado = !carritoMinimizado;
+      renderCarritoFlotante();
+    };
+    cfBtnMin.onclick = e => {
+      e.stopPropagation();
+      carritoMinimizado = !carritoMinimizado;
+      renderCarritoFlotante();
+    };
+    let _spCvSearchTimer = null; inpBuscar.addEventListener('input', () => { clearTimeout(_spCvSearchTimer); _spCvSearchTimer = setTimeout(() => { limiteMostrados = 60; indiceActivo = 0; renderGrid(); }, 130); });
+
+    renderDeptos();
+    renderTodo();
+    setTimeout(() => inpBuscar.focus(), 30);
+  };
+})();
+
+
+
+/* INICIO_MODULO_CONSUMO_F4_V3 */
+(function () {
+  const KEY_CUENTAS = 'sp_consumo_cuentas_v1';
+  const KEY_TICKETS = 'sp_consumos_propios_v1';
+  const KEY_ABONOS  = 'sp_abonos_consumo_usuarios_v1';
+
+  function leerArr(key) {
+    try {
+      if (typeof spGet === 'function') {
+        const v = spGet(key);
+        if (Array.isArray(v)) return v;
+      }
+      const raw = localStorage.getItem(key);
+      const p = raw ? JSON.parse(raw) : [];
+      return Array.isArray(p) ? p : [];
+    } catch (_) { return []; }
+  }
+
+  function guardarArr(key, arr) {
+    try {
+      if (typeof spSet === 'function') spSet(key, arr);
+      else localStorage.setItem(key, JSON.stringify(arr));
+    } catch (_) {
+      localStorage.setItem(key, JSON.stringify(arr));
+    }
+  }
+
+  function fmt(n) {
+    const v = Number(n || 0);
+    if (typeof formatearMoneda === 'function') return formatearMoneda(v);
+    return v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function esc(s) {
+    if (typeof spEscaparHtmlTicket === 'function') return spEscaparHtmlTicket(s);
+    return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function syncCuentasUsuarios() {
+    const rawCtas = leerArr(KEY_CUENTAS);
+    // Filtrar cualquier cuenta vacia sin nombre
+    const ctas = rawCtas.filter(c => c && String(c.nombre || '').trim().length > 0).map(c => { if (String(c.tel || '').trim().toLowerCase() === 'cajero') c.tel = ''; return c; });
+    let cambio = ctas.length !== rawCtas.length;
+
+    const usrs = leerArr(typeof SP_KEYS === 'object' && SP_KEYS.USUARIOS ? SP_KEYS.USUARIOS : 'sp_usuarios')
+      .filter(u => u && String(u.usuario || u.nombre || '').trim());
+
+    let maxId = ctas.reduce((m, c) => Math.max(m, Number(c.id || 0)), 1000);
+    usrs.forEach(u => {
+      const nombre = String(u.usuario || u.nombre).trim();
+      const low = nombre.toLowerCase();
+      if (!ctas.some(c => String(c.nombre || '').trim().toLowerCase() === low)) {
+        maxId += 1;
+        ctas.push({ id: maxId, nombre, tel: '', limite: 0 });
+        cambio = true;
+      }
+    });
+
+    if (cambio) guardarArr(KEY_CUENTAS, ctas);
+    return ctas;
+  }
+
+  function calcularSaldoUsuario(ctaId, nombre) {
+    const low = String(nombre || '').trim().toLowerCase();
+    const tks = leerArr(KEY_TICKETS).filter(t =>
+      String(t.clienteId) === String(ctaId) || (low && String(t.usuario || t.cajero || '').trim().toLowerCase() === low)
+    );
+    const abs = leerArr(KEY_ABONOS).filter(a =>
+      String(a.clienteId) === String(ctaId) || (low && String(a.usuario || '').trim().toLowerCase() === low)
+    );
+    const totCons = tks.reduce((s, t) => s + Number(t.costoTotal ?? t.total ?? 0), 0);
+    const totAbon = abs.reduce((s, a) => s + Number(a.monto || 0), 0);
+    return Math.max(0, +(totCons - totAbon).toFixed(2));
+  }
+
+  function actualizarBadgeConsumos() {
+    const badge = document.getElementById('sp-f4-badge-consumos');
+    if (!badge) return;
+    const ctas = syncCuentasUsuarios();
+    const conDeuda = ctas.filter(c => calcularSaldoUsuario(c.id, c.nombre) > 0.01).length;
+    badge.textContent = String(conDeuda);
+    badge.style.display = conDeuda > 0 ? 'inline-block' : 'none';
+  }
+
+  window.spRenderConsumosCuentas = function () { const _prevScrollY = window.scrollY; setTimeout(() => { if (Math.abs(window.scrollY - _prevScrollY) > 5) window.scrollTo(0, _prevScrollY); }, 0);
+    const tbody = document.getElementById('tabla-consumos-usuarios');
+    if (!tbody) return;
+    const ctas = syncCuentasUsuarios();
+    actualizarBadgeConsumos();
+
+    const filtro = String(document.getElementById('cons-usr-busqueda')?.value || '').trim().toLocaleLowerCase('es-AR');
+    const visibles = ctas.filter(c => {
+      const txt = [c.nombre, c.tel, c.id].map(x => String(x ?? '')).join(' ').toLocaleLowerCase('es-AR');
+      return !filtro || txt.includes(filtro);
+    });
+
+    if (!visibles.length) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:18px;color:var(--text-muted);">No se encontraron usuarios con esa búsqueda.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    visibles.forEach(c => {
+      const idNum = Number(c.id);
+      const limite = Number(c.limite || 0);
+      const saldo = calcularSaldoUsuario(c.id, c.nombre);
+      const disponible = Math.max(0, +(limite - saldo).toFixed(2));
+      tbody.innerHTML += `
+        <tr>
+          <td>${esc(String(c.id).slice(-4))}</td>
+          <td class="sp-cliente-nombre-celda">
+            <strong>${esc(c.nombre || '')}</strong>
+            <button type="button" class="btn btn-info sp-cliente-estado-movil" onclick="spVerEstadoCuentaConsumoUsuario(${idNum})">
+              Ver Estado de cuenta / tickets
+            </button>
+          </td>
+          <td>${esc(c.tel || '')}</td>
+          <td class="num">$${fmt(limite)}</td>
+          <td class="num ${saldo <= 0 ? 'saldo-cero' : 'saldo-deudor'}" style="color:${saldo > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:bold;">$${fmt(saldo)}</td>
+          <td class="num" style="color:var(--success);font-weight:bold;">$${fmt(disponible)}</td>
+          <td class="center">
+            <button class="btn btn-info" style="padding:4px 10px;" onclick="spVerEstadoCuentaConsumoUsuario(${idNum})">Ver Estado de cuenta / tickets</button>
+          </td>
+          <td class="center">
+            <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn btn-primary" style="padding:3px 9px;" onclick="spEditarUsuarioConsumo(${idNum})">Modificar</button>
+              <button class="btn btn-success" style="padding:3px 9px;" onclick="spAbonarUsuarioConsumo(${idNum}, false)">Abonar</button>
+              <button class="btn btn-danger" style="padding:3px 9px;" onclick="spEliminarUsuarioConsumo(${idNum})">Eliminar</button>
+            </div>
+          </td>
+        </tr>`;
+    });
+  };
+
+  window.spF4RenderConsumosUsuarios = window.spRenderConsumosCuentas;
+
+  // Reutilizar el modal nativo #sp-modal-editar-cliente (100% compatible con Claro/Oscuro)
+  window.spEditarUsuarioConsumo = function (usuarioId) {
+    const ctas = syncCuentasUsuarios();
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+
+    const modal = document.getElementById('sp-modal-editar-cliente');
+    const inpNom = document.getElementById('sp-cli-edit-nombre');
+    const inpTel = document.getElementById('sp-cli-edit-tel');
+    const inpLim = document.getElementById('sp-cli-edit-limite');
+    const btnGuardar = document.getElementById('sp-cli-edit-guardar');
+
+    if (!modal || !inpNom || !inpTel || !inpLim || !btnGuardar) return;
+
+    const tituloEl = modal.querySelector('h2, h3');
+    const tituloOrig = tituloEl ? tituloEl.textContent : '';
+    if (tituloEl) tituloEl.textContent = '👤 Editar ficha del usuario';
+
+    inpNom.value = cta.nombre || '';
+    inpTel.value = cta.tel || '';
+    inpLim.value = Number(cta.limite || 0) > 0 ? String(Number(cta.limite)) : '0';
+
+    const prevOnclick = btnGuardar.onclick;
+    const prevAttrOnclick = btnGuardar.getAttribute('onclick');
+    btnGuardar.removeAttribute('onclick');
+    btnGuardar.onclick = null;
+
+    function parsearMontoLimite(rawStr) {
+      const s = String(rawStr || '').trim().replace(/[^0-9.,-]/g, '');
+      if (!s) return 0;
+      if (s.includes(',') && s.includes('.')) return Number(s.replace(/\./g, '').replace(',', '.')) || 0;
+      if (s.includes(',')) return Number(s.replace(',', '.')) || 0;
+      if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, '')) || 0;
+      return Number(s) || 0;
+    }
+
+    function onGuardarCaptura(ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      }
+      const nomNuevo = String(document.getElementById('sp-cli-edit-nombre').value || '').trim();
+      if (!nomNuevo) { alert('El nombre del usuario no puede quedar vacío.'); return; }
+      const telNuevo = String(document.getElementById('sp-cli-edit-tel').value || '').trim();
+      const limNuevo = parsearMontoLimite(document.getElementById('sp-cli-edit-limite').value);
+
+      if (isNaN(limNuevo) || limNuevo < 0) { alert('El límite de crédito no es válido.'); return; }
+
+      const listaActual = syncCuentasUsuarios();
+      const target = listaActual.find(x => Number(x.id) === Number(usuarioId));
+      if (target) {
+        target.nombre = nomNuevo;
+        target.tel = telNuevo;
+        target.limite = +limNuevo.toFixed(2);
+        guardarArr(KEY_CUENTAS, listaActual);
+      }
+
+      limpiarYCerrar();
+      window.spRenderConsumosCuentas();
+      if (typeof spNotificar === 'function') {
+        spNotificar('Guardado: ' + nomNuevo + ' · Límite $' + fmt(limNuevo), 'success');
+      }
+    }
+
+    function limpiarYCerrar() {
+      btnGuardar.removeEventListener('click', onGuardarCaptura, true);
+      if (tituloEl && tituloOrig) tituloEl.textContent = tituloOrig;
+      btnGuardar.onclick = prevOnclick || null;
+      if (prevAttrOnclick) btnGuardar.setAttribute('onclick', prevAttrOnclick);
+      if (typeof spCerrarModalEditarCliente === 'function') spCerrarModalEditarCliente();
+      else { modal.classList.remove('show'); modal.setAttribute('aria-hidden', 'true'); }
+    }
+
+    btnGuardar.addEventListener('click', onGuardarCaptura, true);
+
+    modal.querySelectorAll('[onclick*="spCerrarModalEditarCliente"], .sp-modal-close, #sp-cli-edit-cancelar').forEach(b => {
+      b.addEventListener('click', function onCancel() {
+        b.removeEventListener('click', onCancel);
+        btnGuardar.removeEventListener('click', onGuardarCaptura, true);
+        if (tituloEl && tituloOrig) tituloEl.textContent = tituloOrig;
+        btnGuardar.onclick = prevOnclick || null;
+        if (prevAttrOnclick) btnGuardar.setAttribute('onclick', prevAttrOnclick);
+      });
+    });
+
+    modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => { inpNom.focus(); }, 40);
+  };
+
+  window.spAbonarUsuarioConsumo = async function (usuarioId, soloLiquidar) {
+    const ctas = syncCuentasUsuarios();
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+    const saldo = calcularSaldoUsuario(cta.id, cta.nombre);
+    if (saldo <= 0.01) {
+      if (typeof spNotificar === 'function') spNotificar(cta.nombre + ' no tiene saldo pendiente.', 'info');
+      else alert(cta.nombre + ' no tiene saldo pendiente.');
+      return;
+    }
+
+    let monto = saldo;
+    let formaPago = 'Efectivo';
+    if (!soloLiquidar && typeof spModalEstadoCuenta === 'function') {
+      const res = await spModalEstadoCuenta({
+        tipo: 'abono',
+        titulo: 'Registrar abono · ' + cta.nombre,
+        mensaje: 'Ingresá el importe que recibís y seleccioná la forma de pago.',
+        saldo: saldo
+      });
+      if (!res) return;
+      monto = Number(res.monto || 0);
+      formaPago = res.formaPago || 'Efectivo';
+    }
+    if (monto <= 0) return;
+    if (monto > saldo + 0.01) monto = saldo;
+
+    const ahora = new Date();
+    const fechaISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+    const horaStr = ahora.toTimeString().slice(0, 8);
+    const abs = leerArr(KEY_ABONOS);
+    abs.unshift({
+      id: 'AB-' + Date.now(),
+      clienteId: cta.id,
+      usuario: cta.nombre,
+      fechaISO,
+      hora: horaStr,
+      formaPago,
+      cajero: typeof spCajeroActual === 'string' && spCajeroActual ? spCajeroActual : 'Administrador',
+      monto: +monto.toFixed(2),
+      saldoRestante: Math.max(0, +(saldo - monto).toFixed(2))
+    });
+    guardarArr(KEY_ABONOS, abs);
+    window.spRenderConsumosCuentas();
+    const modalEst = document.getElementById('modal-estado-cuenta-cliente');
+    if (modalEst && modalEst.classList.contains('show') && window._spEstadoCuentaConsumoId === cta.id) {
+      window.spVerEstadoCuentaConsumoUsuario(cta.id);
+    }
+    if (typeof spNotificar === 'function') spNotificar(`Abono de $${fmt(monto)} registrado para ${cta.nombre}.`, 'success');
+  };
+
+  window.spEliminarUsuarioConsumo = function (usuarioId) {
+    const ctas = leerArr(KEY_CUENTAS);
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+    const saldo = calcularSaldoUsuario(cta.id, cta.nombre);
+    if (saldo > 0.01) {
+      alert(cta.nombre + ' tiene saldo deudor pendiente ($' + fmt(saldo) + '). Liquidá o aboná el saldo antes de eliminar.');
+      return;
+    }
+    if (!confirm('¿Eliminar la cuenta/historial saldado de ' + cta.nombre + '?')) return;
+    const low = String(cta.nombre || '').trim().toLowerCase();
+    const usrs = leerArr(typeof SP_KEYS === 'object' && SP_KEYS.USUARIOS ? SP_KEYS.USUARIOS : 'sp_usuarios');
+    const esActivo = usrs.some(u => String(u && (u.usuario || u.nombre) || '').trim().toLowerCase() === low);
+
+    guardarArr(KEY_TICKETS, leerArr(KEY_TICKETS).filter(t => String(t.clienteId) !== String(cta.id) && String(t.usuario || t.cajero || '').trim().toLowerCase() !== low));
+    guardarArr(KEY_ABONOS, leerArr(KEY_ABONOS).filter(a => String(a.clienteId) !== String(cta.id) && String(a.usuario || '').trim().toLowerCase() !== low));
+
+    if (!esActivo) {
+      guardarArr(KEY_CUENTAS, ctas.filter(c => Number(c.id) !== Number(usuarioId)));
+    } else {
+      cta.limite = 0;
+      guardarArr(KEY_CUENTAS, ctas);
+    }
+    window.spRenderConsumosCuentas();
+    if (typeof spNotificar === 'function') spNotificar('Registro eliminado correctamente.', 'success');
+  };
+
+  // Reutilizar el modal nativo #modal-estado-cuenta-cliente (100% idéntico a Clientes)
+  window.spVerEstadoCuentaConsumoUsuario = function (usuarioId) {
+    const ctas = syncCuentasUsuarios();
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+    window._spEstadoCuentaConsumoId = cta.id;
+
+    const low = String(cta.nombre || '').trim().toLowerCase();
+    const tksRaw = leerArr(KEY_TICKETS)
+      .filter(t => String(t.clienteId) === String(cta.id) || String(t.usuario || t.cajero || '').trim().toLowerCase() === low)
+      .sort((a, b) => String(b.fechaISO || '').localeCompare(String(a.fechaISO || '')) || String(b.hora || '').localeCompare(String(a.hora || '')));
+
+    const absRaw = leerArr(KEY_ABONOS)
+      .filter(a => String(a.clienteId) === String(cta.id) || String(a.usuario || '').trim().toLowerCase() === low)
+      .sort((a, b) => String(b.fechaISO || '').localeCompare(String(a.fechaISO || '')) || String(b.hora || '').localeCompare(String(a.hora || '')));
+
+    // Adaptar cada ticket de consumo al formato exacto de ventas que espera el modal nativo
+    const ventasAdaptadas = tksRaw.map((t, i) => {
+      const items = (Array.isArray(t.items) ? t.items : []).map(it => {
+        const cant = Number(it.cant || it.cantidad || 1);
+        const costoU = Number(it.costoUnit ?? it.costo ?? 0);
+        const subCosto = Number(it.costoTotal ?? +(cant * costoU).toFixed(2));
+        return {
+          codigo: it.codigo || '',
+          desc: it.nombre || it.desc || it.descripcion || 'Artículo',
+          precio: costoU,
+          cantidad: cant,
+          subtotal: subCosto,
+          importe: subCosto,
+          total: subCosto
+        };
+      });
+      const totalCosto = Number(t.costoTotal ?? t.total ?? items.reduce((s, x) => s + x.subtotal, 0));
+      return {
+        id: t.id || ('CP-' + (i + 1)),
+        fechaISO: t.fechaISO || '',
+        hora: t.hora || '',
+        total: +totalCosto.toFixed(2),
+        formaPago: 'Consumo interno (Costo)',
+        cajero: t.cajero || cta.nombre,
+        clienteId: cta.id,
+        clienteNombre: cta.nombre,
+        items
+      };
+    });
+
+    const saldo = calcularSaldoUsuario(cta.id, cta.nombre);
+    const limite = Number(cta.limite || 0);
+    const totalCompras = ventasAdaptadas.reduce((s, v) => s + (Number(v.total) || 0), 0);
+    const totalAbonado = absRaw.reduce((s, a) => s + Math.max(0, Number(a.monto) || 0), 0);
+
+    const elTit = document.getElementById('cli-estado-titulo');
+    if (elTit) elTit.textContent = cta.nombre;
+    const elTel = document.getElementById('cli-estado-telefono');
+    if (elTel) elTel.textContent = cta.tel ? 'Teléfono: ' + cta.tel : 'Teléfono no registrado';
+
+    const elRes = document.getElementById('cli-estado-resumen');
+    if (elRes) {
+      elRes.innerHTML = `
+        <div class="sp-estado-saldo-bloque">
+          <span class="sp-estado-dato-label">Saldo Actual:</span>
+          <strong class="sp-estado-saldo">$${fmt(saldo)}</strong>
+        </div>
+        <div class="sp-estado-limite-bloque">
+          <span class="sp-estado-dato-label">Límite de Crédito:</span>
+          <strong class="sp-estado-limite">${limite > 0 ? '$' + fmt(limite) : '— Sin Límite —'}</strong>
+        </div>
+        <div class="sp-estado-mini-datos">
+          <span>Consumos: <strong>${ventasAdaptadas.length}</strong></span>
+          <span>Abonado: <strong>$${fmt(totalAbonado)}</strong></span>
+          <span>Disponible: <strong>${limite > 0 ? '$' + fmt(Math.max(0, limite - saldo)) : 'Sin límite'}</strong></span>
+        </div>`;
+    }
+
+    window.spVentasEstadoCliente = ventasAdaptadas;
+    window.spTotalComprasEstadoCliente = totalCompras;
+    const panelHistorial = document.getElementById('cli-estado-historial-resumen');
+    if (panelHistorial) panelHistorial.hidden = true;
+    window.spMesEstadoClienteActual = null;
+    window.spTicketEstadoClienteActual = null;
+
+    const porMes = new Map();
+    ventasAdaptadas.forEach((venta, indice) => {
+      const fechaRaw = String(venta.fechaISO || '').trim();
+      const iso = fechaRaw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const fecha = iso ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])) : null;
+      const clave = fecha ? `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}` : 'sin-fecha';
+      const etiqueta = fecha ? fecha.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }) : 'Sin fecha';
+      if (!porMes.has(clave)) porMes.set(clave, { etiqueta, tickets: [], abonos: [] });
+      porMes.get(clave).tickets.push({ venta, indice, fecha });
+    });
+
+    absRaw.forEach(abono => {
+      const raw = String(abono.fechaISO || '').trim();
+      const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!iso) return;
+      const fecha = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+      const clave = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+      const etiqueta = fecha.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+      if (!porMes.has(clave)) porMes.set(clave, { etiqueta, tickets: [], abonos: [] });
+    });
+
+    window.spMesesEstadoCliente = Array.from(porMes.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+    const mesesEl = document.getElementById('cli-estado-meses');
+    const ticketsEl = document.getElementById('cli-estado-lista-tickets');
+    if (mesesEl) {
+      mesesEl.innerHTML = window.spMesesEstadoCliente.length ? window.spMesesEstadoCliente.map(([clave, grupo]) =>
+        `<button type="button" class="sp-estado-mes-btn" data-mes="${esc(clave)}" onclick="spSeleccionarMesEstadoCliente(this.dataset.mes)">${esc(grupo.etiqueta)}</button>`
+      ).join('') : '<div class="sp-estado-vacio-abonos">Sin consumos</div>';
+    }
+    if (ticketsEl) ticketsEl.innerHTML = '<div class="sp-estado-vacio-abonos">Elegí un mes para ver sus tickets.</div>';
+    const detalle = document.getElementById('cli-estado-tickets');
+    if (detalle) detalle.innerHTML = '<tr><td colspan="5" class="sp-estado-vacio">Seleccioná un mes y luego un ticket en el panel izquierdo.</td></tr>';
+    const encabezado = document.getElementById('cli-estado-detalle-texto');
+    if (encabezado) encabezado.textContent = 'Detalle del ticket';
+
+    const contAbonos = document.getElementById('cli-estado-abonos');
+    if (contAbonos) {
+      contAbonos.innerHTML = absRaw.length ? absRaw.map((m, idx) => `
+        <div class="sp-estado-abono-fila">
+          <div><strong>Abono ${esc(m.id || 'registrado')}</strong><small>${esc(m.fechaISO || '')} ${esc(m.hora || '')} · ${esc(m.cajero || '')}</small></div>
+          <strong class="sp-estado-abono-monto">$${fmt(Number(m.monto || 0))}</strong>
+          <button class="sp-estado-btn" type="button" onclick="spImprimirAbonoPorIndiceCliente(${idx})">🖨️ Imprimir</button>
+        </div>`).join('') :
+        '<div class="sp-estado-vacio-abonos">Todavía no hay pagos o abonos registrados para este usuario.</div>';
+    }
+
+    const saldoActualUsr = calcularSaldoUsuario(cta.id, cta.nombre);
+    window.spAbonosEstadoCliente = absRaw.map(a => ({
+      ...a,
+      concepto: a.concepto || ('Abono consumo usuario: ' + cta.nombre),
+      saldoRestante: Number.isFinite(Number(a.saldoRestante)) ? Number(a.saldoRestante) : saldoActualUsr
+    }));
+    window.spClienteEstadoActual = { id: cta.id, nombre: cta.nombre, tel: cta.tel || '', limite };
+
+    const contador = document.getElementById('cli-estado-contador');
+    if (contador) contador.textContent = `${ventasAdaptadas.length} ticket(s) registrados`;
+    const totalEl = document.getElementById('cli-estado-total-compras');
+    if (totalEl) totalEl.textContent = '$0.00';
+
+    const btnAbonar = document.getElementById('cli-estado-btn-abonar');
+    if (btnAbonar) {
+      if (btnAbonar._spConsCapture) btnAbonar.removeEventListener('click', btnAbonar._spConsCapture, true);
+      btnAbonar._spConsCapture = function (ev) {
+        if (!window._spEstadoCuentaConsumoId) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        window.spAbonarUsuarioConsumo(window._spEstadoCuentaConsumoId, false);
+      };
+      btnAbonar.addEventListener('click', btnAbonar._spConsCapture, true);
+    }
+    const btnLiq = document.getElementById('cli-estado-btn-liquidar');
+    if (btnLiq) {
+      if (btnLiq._spConsCapture) btnLiq.removeEventListener('click', btnLiq._spConsCapture, true);
+      btnLiq._spConsCapture = function (ev) {
+        if (!window._spEstadoCuentaConsumoId) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        window.spAbonarUsuarioConsumo(window._spEstadoCuentaConsumoId, true);
+      };
+      btnLiq.addEventListener('click', btnLiq._spConsCapture, true);
+    }
+    const modalParaCerrar = document.getElementById('modal-estado-cuenta-cliente');
+    if (modalParaCerrar && !modalParaCerrar._spConsCloseHooked) {
+      modalParaCerrar._spConsCloseHooked = true;
+      modalParaCerrar.querySelectorAll('[onclick*="Cerrar"], .sp-modal-close, button').forEach(b => {
+        if ((b.getAttribute('onclick') || '').includes('Cerrar') || b.textContent.trim() === 'Cerrar' || b.textContent.trim() === '✕') {
+          b.addEventListener('click', () => { window._spEstadoCuentaConsumoId = null; }, true);
+        }
+      });
+    }
+
+    const modalEstadoCuenta = document.getElementById('modal-estado-cuenta-cliente');
+    if (modalEstadoCuenta && modalEstadoCuenta.parentElement !== document.body) {
+      document.body.appendChild(modalEstadoCuenta);
+    }
+    window.estadoCuentaAbierto = true;
+    if (modalEstadoCuenta) {
+      modalEstadoCuenta.style.display = 'flex';
+      modalEstadoCuenta.classList.add('show');
+    }
+    if (window.spMesesEstadoCliente.length && typeof spSeleccionarMesEstadoCliente === 'function') {
+      spSeleccionarMesEstadoCliente(window.spMesesEstadoCliente[0][0]);
+    }
+  };
+
+  // Modal de Consumo propio en Ventas vinculado a las cuentas de usuarios y su límite de crédito
+  window.spRenderConsumosCuentas = function () { const _prevScrollY = window.scrollY; setTimeout(() => { if (Math.abs(window.scrollY - _prevScrollY) > 5) window.scrollTo(0, _prevScrollY); }, 0);
+    const tbody = document.getElementById('tabla-consumos-usuarios');
+    if (!tbody) return;
+    const ctas = syncCuentasUsuarios();
+    actualizarBadgeConsumos();
+
+    const filtro = String(document.getElementById('cons-usr-busqueda')?.value || '').trim().toLocaleLowerCase('es-AR');
+    const visibles = ctas.filter(c => {
+      const txt = [c.nombre, c.tel, c.id].map(x => String(x ?? '')).join(' ').toLocaleLowerCase('es-AR');
+      return !filtro || txt.includes(filtro);
+    });
+
+    if (!visibles.length) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:18px;color:var(--text-muted);">No se encontraron usuarios con esa búsqueda.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    visibles.forEach(c => {
+      const idNum = Number(c.id);
+      const limite = Number(c.limite || 0);
+      const saldo = calcularSaldoUsuario(c.id, c.nombre);
+      const disponible = Math.max(0, +(limite - saldo).toFixed(2));
+      tbody.innerHTML += `
+        <tr>
+          <td>${esc(String(c.id).slice(-4))}</td>
+          <td class="sp-cliente-nombre-celda">
+            <strong>${esc(c.nombre || '')}</strong>
+            <button type="button" class="btn btn-info sp-cliente-estado-movil" onclick="spVerEstadoCuentaConsumoUsuario(${idNum})">
+              Ver Estado de cuenta / tickets
+            </button>
+          </td>
+          <td>${esc(c.tel || '')}</td>
+          <td class="num">$${fmt(limite)}</td>
+          <td class="num ${saldo <= 0 ? 'saldo-cero' : 'saldo-deudor'}" style="color:${saldo > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:bold;">$${fmt(saldo)}</td>
+          <td class="num" style="color:var(--success);font-weight:bold;">$${fmt(disponible)}</td>
+          <td class="center">
+            <button class="btn btn-info" style="padding:4px 10px;" onclick="spVerEstadoCuentaConsumoUsuario(${idNum})">Ver Estado de cuenta / tickets</button>
+          </td>
+          <td class="center">
+            <div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn btn-primary" style="padding:3px 9px;" onclick="spEditarUsuarioConsumo(${idNum})">Modificar</button>
+              <button class="btn btn-success" style="padding:3px 9px;" onclick="spAbonarUsuarioConsumo(${idNum}, false)">Abonar</button>
+              <button class="btn btn-danger" style="padding:3px 9px;" onclick="spEliminarUsuarioConsumo(${idNum})">Eliminar</button>
+            </div>
+          </td>
+        </tr>`;
+    });
+  };
+
+  window.spF4RenderConsumosUsuarios = window.spRenderConsumosCuentas;
+
+  // Reutilizar el modal nativo #sp-modal-editar-cliente (100% compatible con Claro/Oscuro)
+  window.spEditarUsuarioConsumo = function (usuarioId) {
+    const ctas = syncCuentasUsuarios();
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+
+    const modal = document.getElementById('sp-modal-editar-cliente');
+    const inpNom = document.getElementById('sp-cli-edit-nombre');
+    const inpTel = document.getElementById('sp-cli-edit-tel');
+    const inpLim = document.getElementById('sp-cli-edit-limite');
+    const btnGuardar = document.getElementById('sp-cli-edit-guardar');
+
+    if (!modal || !inpNom || !inpTel || !inpLim || !btnGuardar) return;
+
+    const tituloEl = modal.querySelector('h2, h3');
+    const tituloOrig = tituloEl ? tituloEl.textContent : '';
+    if (tituloEl) tituloEl.textContent = '👤 Editar ficha del usuario';
+
+    inpNom.value = cta.nombre || '';
+    inpTel.value = cta.tel || '';
+    inpLim.value = Number(cta.limite || 0) > 0 ? String(Number(cta.limite)) : '0';
+
+    const prevOnclick = btnGuardar.onclick;
+    const prevAttrOnclick = btnGuardar.getAttribute('onclick');
+    btnGuardar.removeAttribute('onclick');
+    btnGuardar.onclick = null;
+
+    function parsearMontoLimite(rawStr) {
+      const s = String(rawStr || '').trim().replace(/[^0-9.,-]/g, '');
+      if (!s) return 0;
+      if (s.includes(',') && s.includes('.')) return Number(s.replace(/\./g, '').replace(',', '.')) || 0;
+      if (s.includes(',')) return Number(s.replace(',', '.')) || 0;
+      if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, '')) || 0;
+      return Number(s) || 0;
+    }
+
+    function onGuardarCaptura(ev) {
+      if (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      }
+      const nomNuevo = String(document.getElementById('sp-cli-edit-nombre').value || '').trim();
+      if (!nomNuevo) { alert('El nombre del usuario no puede quedar vacío.'); return; }
+      const telNuevo = String(document.getElementById('sp-cli-edit-tel').value || '').trim();
+      const limNuevo = parsearMontoLimite(document.getElementById('sp-cli-edit-limite').value);
+
+      if (isNaN(limNuevo) || limNuevo < 0) { alert('El límite de crédito no es válido.'); return; }
+
+      const listaActual = syncCuentasUsuarios();
+      const target = listaActual.find(x => Number(x.id) === Number(usuarioId));
+      if (target) {
+        target.nombre = nomNuevo;
+        target.tel = telNuevo;
+        target.limite = +limNuevo.toFixed(2);
+        guardarArr(KEY_CUENTAS, listaActual);
+      }
+
+      limpiarYCerrar();
+      window.spRenderConsumosCuentas();
+      if (typeof spNotificar === 'function') {
+        spNotificar('Guardado: ' + nomNuevo + ' · Límite $' + fmt(limNuevo), 'success');
+      }
+    }
+
+    function limpiarYCerrar() {
+      btnGuardar.removeEventListener('click', onGuardarCaptura, true);
+      if (tituloEl && tituloOrig) tituloEl.textContent = tituloOrig;
+      btnGuardar.onclick = prevOnclick || null;
+      if (prevAttrOnclick) btnGuardar.setAttribute('onclick', prevAttrOnclick);
+      if (typeof spCerrarModalEditarCliente === 'function') spCerrarModalEditarCliente();
+      else { modal.classList.remove('show'); modal.setAttribute('aria-hidden', 'true'); }
+    }
+
+    btnGuardar.addEventListener('click', onGuardarCaptura, true);
+
+    modal.querySelectorAll('[onclick*="spCerrarModalEditarCliente"], .sp-modal-close, #sp-cli-edit-cancelar').forEach(b => {
+      b.addEventListener('click', function onCancel() {
+        b.removeEventListener('click', onCancel);
+        btnGuardar.removeEventListener('click', onGuardarCaptura, true);
+        if (tituloEl && tituloOrig) tituloEl.textContent = tituloOrig;
+        btnGuardar.onclick = prevOnclick || null;
+        if (prevAttrOnclick) btnGuardar.setAttribute('onclick', prevAttrOnclick);
+      });
+    });
+
+    modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => { inpNom.focus(); }, 40);
+  };
+
+  window.spAbonarUsuarioConsumo = async function (usuarioId, soloLiquidar) {
+    const ctas = syncCuentasUsuarios();
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+    const saldo = calcularSaldoUsuario(cta.id, cta.nombre);
+    if (saldo <= 0.01) {
+      if (typeof spNotificar === 'function') spNotificar(cta.nombre + ' no tiene saldo pendiente.', 'info');
+      else alert(cta.nombre + ' no tiene saldo pendiente.');
+      return;
+    }
+
+    let monto = saldo;
+    let formaPago = 'Efectivo';
+    if (!soloLiquidar && typeof spModalEstadoCuenta === 'function') {
+      const res = await spModalEstadoCuenta({
+        tipo: 'abono',
+        titulo: 'Registrar abono · ' + cta.nombre,
+        mensaje: 'Ingresá el importe que recibís y seleccioná la forma de pago.',
+        saldo: saldo
+      });
+      if (!res) return;
+      monto = Number(res.monto || 0);
+      formaPago = res.formaPago || 'Efectivo';
+    }
+    if (monto <= 0) return;
+    if (monto > saldo + 0.01) monto = saldo;
+
+    const ahora = new Date();
+    const fechaISO = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+    const horaStr = ahora.toTimeString().slice(0, 8);
+    const abs = leerArr(KEY_ABONOS);
+    abs.unshift({
+      id: 'AB-' + Date.now(),
+      clienteId: cta.id,
+      usuario: cta.nombre,
+      fechaISO,
+      hora: horaStr,
+      formaPago,
+      cajero: typeof spCajeroActual === 'string' && spCajeroActual ? spCajeroActual : 'Administrador',
+      monto: +monto.toFixed(2),
+      saldoRestante: Math.max(0, +(saldo - monto).toFixed(2))
+    });
+    guardarArr(KEY_ABONOS, abs);
+    window.spRenderConsumosCuentas();
+    const modalEst = document.getElementById('modal-estado-cuenta-cliente');
+    if (modalEst && modalEst.classList.contains('show') && window._spEstadoCuentaConsumoId === cta.id) {
+      window.spVerEstadoCuentaConsumoUsuario(cta.id);
+    }
+    if (typeof spNotificar === 'function') spNotificar(`Abono de $${fmt(monto)} registrado para ${cta.nombre}.`, 'success');
+  };
+
+  window.spEliminarUsuarioConsumo = function (usuarioId) {
+    const ctas = leerArr(KEY_CUENTAS);
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+    const saldo = calcularSaldoUsuario(cta.id, cta.nombre);
+    if (saldo > 0.01) {
+      alert(cta.nombre + ' tiene saldo deudor pendiente ($' + fmt(saldo) + '). Liquidá o aboná el saldo antes de eliminar.');
+      return;
+    }
+    if (!confirm('¿Eliminar la cuenta/historial saldado de ' + cta.nombre + '?')) return;
+    const low = String(cta.nombre || '').trim().toLowerCase();
+    const usrs = leerArr(typeof SP_KEYS === 'object' && SP_KEYS.USUARIOS ? SP_KEYS.USUARIOS : 'sp_usuarios');
+    const esActivo = usrs.some(u => String(u && (u.usuario || u.nombre) || '').trim().toLowerCase() === low);
+
+    guardarArr(KEY_TICKETS, leerArr(KEY_TICKETS).filter(t => String(t.clienteId) !== String(cta.id) && String(t.usuario || t.cajero || '').trim().toLowerCase() !== low));
+    guardarArr(KEY_ABONOS, leerArr(KEY_ABONOS).filter(a => String(a.clienteId) !== String(cta.id) && String(a.usuario || '').trim().toLowerCase() !== low));
+
+    if (!esActivo) {
+      guardarArr(KEY_CUENTAS, ctas.filter(c => Number(c.id) !== Number(usuarioId)));
+    } else {
+      cta.limite = 0;
+      guardarArr(KEY_CUENTAS, ctas);
+    }
+    window.spRenderConsumosCuentas();
+    if (typeof spNotificar === 'function') spNotificar('Registro eliminado correctamente.', 'success');
+  };
+
+  // Reutilizar el modal nativo #modal-estado-cuenta-cliente (100% idéntico a Clientes)
+  window.spVerEstadoCuentaConsumoUsuario = function (usuarioId) {
+    const ctas = syncCuentasUsuarios();
+    const cta = ctas.find(c => Number(c.id) === Number(usuarioId));
+    if (!cta) return;
+    window._spEstadoCuentaConsumoId = cta.id;
+
+    const low = String(cta.nombre || '').trim().toLowerCase();
+    const tksRaw = leerArr(KEY_TICKETS)
+      .filter(t => String(t.clienteId) === String(cta.id) || String(t.usuario || t.cajero || '').trim().toLowerCase() === low)
+      .sort((a, b) => String(b.fechaISO || '').localeCompare(String(a.fechaISO || '')) || String(b.hora || '').localeCompare(String(a.hora || '')));
+
+    const absRaw = leerArr(KEY_ABONOS)
+      .filter(a => String(a.clienteId) === String(cta.id) || String(a.usuario || '').trim().toLowerCase() === low)
+      .sort((a, b) => String(b.fechaISO || '').localeCompare(String(a.fechaISO || '')) || String(b.hora || '').localeCompare(String(a.hora || '')));
+
+    // Adaptar cada ticket de consumo al formato exacto de ventas que espera el modal nativo
+    const ventasAdaptadas = tksRaw.map((t, i) => {
+      const items = (Array.isArray(t.items) ? t.items : []).map(it => {
+        const cant = Number(it.cant || it.cantidad || 1);
+        const costoU = Number(it.costoUnit ?? it.costo ?? 0);
+        const subCosto = Number(it.costoTotal ?? +(cant * costoU).toFixed(2));
+        return {
+          codigo: it.codigo || '',
+          desc: it.nombre || it.desc || it.descripcion || 'Artículo',
+          precio: costoU,
+          cantidad: cant,
+          subtotal: subCosto,
+          importe: subCosto,
+          total: subCosto
+        };
+      });
+      const totalCosto = Number(t.costoTotal ?? t.total ?? items.reduce((s, x) => s + x.subtotal, 0));
+      return {
+        id: t.id || ('CP-' + (i + 1)),
+        fechaISO: t.fechaISO || '',
+        hora: t.hora || '',
+        total: +totalCosto.toFixed(2),
+        formaPago: 'Consumo interno (Costo)',
+        cajero: t.cajero || cta.nombre,
+        clienteId: cta.id,
+        clienteNombre: cta.nombre,
+        items
+      };
+    });
+
+    const saldo = calcularSaldoUsuario(cta.id, cta.nombre);
+    const limite = Number(cta.limite || 0);
+    const totalCompras = ventasAdaptadas.reduce((s, v) => s + (Number(v.total) || 0), 0);
+    const totalAbonado = absRaw.reduce((s, a) => s + Math.max(0, Number(a.monto) || 0), 0);
+
+    const elTit = document.getElementById('cli-estado-titulo');
+    if (elTit) elTit.textContent = cta.nombre;
+    const elTel = document.getElementById('cli-estado-telefono');
+    if (elTel) elTel.textContent = cta.tel ? 'Teléfono: ' + cta.tel : 'Teléfono no registrado';
+
+    const elRes = document.getElementById('cli-estado-resumen');
+    if (elRes) {
+      elRes.innerHTML = `
+        <div class="sp-estado-saldo-bloque">
+          <span class="sp-estado-dato-label">Saldo Actual:</span>
+          <strong class="sp-estado-saldo">$${fmt(saldo)}</strong>
+        </div>
+        <div class="sp-estado-limite-bloque">
+          <span class="sp-estado-dato-label">Límite de Crédito:</span>
+          <strong class="sp-estado-limite">${limite > 0 ? '$' + fmt(limite) : '— Sin Límite —'}</strong>
+        </div>
+        <div class="sp-estado-mini-datos">
+          <span>Consumos: <strong>${ventasAdaptadas.length}</strong></span>
+          <span>Abonado: <strong>$${fmt(totalAbonado)}</strong></span>
+          <span>Disponible: <strong>${limite > 0 ? '$' + fmt(Math.max(0, limite - saldo)) : 'Sin límite'}</strong></span>
+        </div>`;
+    }
+
+    window.spVentasEstadoCliente = ventasAdaptadas;
+    window.spTotalComprasEstadoCliente = totalCompras;
+    const panelHistorial = document.getElementById('cli-estado-historial-resumen');
+    if (panelHistorial) panelHistorial.hidden = true;
+    window.spMesEstadoClienteActual = null;
+    window.spTicketEstadoClienteActual = null;
+
+    const porMes = new Map();
+    ventasAdaptadas.forEach((venta, indice) => {
+      const fechaRaw = String(venta.fechaISO || '').trim();
+      const iso = fechaRaw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const fecha = iso ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])) : null;
+      const clave = fecha ? `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}` : 'sin-fecha';
+      const etiqueta = fecha ? fecha.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }) : 'Sin fecha';
+      if (!porMes.has(clave)) porMes.set(clave, { etiqueta, tickets: [], abonos: [] });
+      porMes.get(clave).tickets.push({ venta, indice, fecha });
+    });
+
+    absRaw.forEach(abono => {
+      const raw = String(abono.fechaISO || '').trim();
+      const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!iso) return;
+      const fecha = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+      const clave = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+      const etiqueta = fecha.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+      if (!porMes.has(clave)) porMes.set(clave, { etiqueta, tickets: [], abonos: [] });
+    });
+
+    window.spMesesEstadoCliente = Array.from(porMes.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+    const mesesEl = document.getElementById('cli-estado-meses');
+    const ticketsEl = document.getElementById('cli-estado-lista-tickets');
+    if (mesesEl) {
+      mesesEl.innerHTML = window.spMesesEstadoCliente.length ? window.spMesesEstadoCliente.map(([clave, grupo]) =>
+        `<button type="button" class="sp-estado-mes-btn" data-mes="${esc(clave)}" onclick="spSeleccionarMesEstadoCliente(this.dataset.mes)">${esc(grupo.etiqueta)}</button>`
+      ).join('') : '<div class="sp-estado-vacio-abonos">Sin consumos</div>';
+    }
+    if (ticketsEl) ticketsEl.innerHTML = '<div class="sp-estado-vacio-abonos">Elegí un mes para ver sus tickets.</div>';
+    const detalle = document.getElementById('cli-estado-tickets');
+    if (detalle) detalle.innerHTML = '<tr><td colspan="5" class="sp-estado-vacio">Seleccioná un mes y luego un ticket en el panel izquierdo.</td></tr>';
+    const encabezado = document.getElementById('cli-estado-detalle-texto');
+    if (encabezado) encabezado.textContent = 'Detalle del ticket';
+
+    const contAbonos = document.getElementById('cli-estado-abonos');
+    if (contAbonos) {
+      contAbonos.innerHTML = absRaw.length ? absRaw.map((m, idx) => `
+        <div class="sp-estado-abono-fila">
+          <div><strong>Abono ${esc(m.id || 'registrado')}</strong><small>${esc(m.fechaISO || '')} ${esc(m.hora || '')} · ${esc(m.cajero || '')}</small></div>
+          <strong class="sp-estado-abono-monto">$${fmt(Number(m.monto || 0))}</strong>
+          <button class="sp-estado-btn" type="button" onclick="spImprimirAbonoPorIndiceCliente(${idx})">🖨️ Imprimir</button>
+        </div>`).join('') :
+        '<div class="sp-estado-vacio-abonos">Todavía no hay pagos o abonos registrados para este usuario.</div>';
+    }
+
+    const saldoActualUsr = calcularSaldoUsuario(cta.id, cta.nombre);
+    window.spAbonosEstadoCliente = absRaw.map(a => ({
+      ...a,
+      concepto: a.concepto || ('Abono consumo usuario: ' + cta.nombre),
+      saldoRestante: Number.isFinite(Number(a.saldoRestante)) ? Number(a.saldoRestante) : saldoActualUsr
+    }));
+    window.spClienteEstadoActual = { id: cta.id, nombre: cta.nombre, tel: cta.tel || '', limite };
+
+    const contador = document.getElementById('cli-estado-contador');
+    if (contador) contador.textContent = `${ventasAdaptadas.length} ticket(s) registrados`;
+    const totalEl = document.getElementById('cli-estado-total-compras');
+    if (totalEl) totalEl.textContent = '$0.00';
+
+    const btnAbonar = document.getElementById('cli-estado-btn-abonar');
+    if (btnAbonar) {
+      if (btnAbonar._spConsCapture) btnAbonar.removeEventListener('click', btnAbonar._spConsCapture, true);
+      btnAbonar._spConsCapture = function (ev) {
+        if (!window._spEstadoCuentaConsumoId) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        window.spAbonarUsuarioConsumo(window._spEstadoCuentaConsumoId, false);
+      };
+      btnAbonar.addEventListener('click', btnAbonar._spConsCapture, true);
+    }
+    const btnLiq = document.getElementById('cli-estado-btn-liquidar');
+    if (btnLiq) {
+      if (btnLiq._spConsCapture) btnLiq.removeEventListener('click', btnLiq._spConsCapture, true);
+      btnLiq._spConsCapture = function (ev) {
+        if (!window._spEstadoCuentaConsumoId) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        window.spAbonarUsuarioConsumo(window._spEstadoCuentaConsumoId, true);
+      };
+      btnLiq.addEventListener('click', btnLiq._spConsCapture, true);
+    }
+    const modalParaCerrar = document.getElementById('modal-estado-cuenta-cliente');
+    if (modalParaCerrar && !modalParaCerrar._spConsCloseHooked) {
+      modalParaCerrar._spConsCloseHooked = true;
+      modalParaCerrar.querySelectorAll('[onclick*="Cerrar"], .sp-modal-close, button').forEach(b => {
+        if ((b.getAttribute('onclick') || '').includes('Cerrar') || b.textContent.trim() === 'Cerrar' || b.textContent.trim() === '✕') {
+          b.addEventListener('click', () => { window._spEstadoCuentaConsumoId = null; }, true);
+        }
+      });
+    }
+
+    const modalEstadoCuenta = document.getElementById('modal-estado-cuenta-cliente');
+    if (modalEstadoCuenta && modalEstadoCuenta.parentElement !== document.body) {
+      document.body.appendChild(modalEstadoCuenta);
+    }
+    window.estadoCuentaAbierto = true;
+    if (modalEstadoCuenta) {
+      modalEstadoCuenta.style.display = 'flex';
+      modalEstadoCuenta.classList.add('show');
+    }
+    if (window.spMesesEstadoCliente.length && typeof spSeleccionarMesEstadoCliente === 'function') {
+      spSeleccionarMesEstadoCliente(window.spMesesEstadoCliente[0][0]);
+    }
+  };
+
+  // Modal de Consumo propio en Ventas vinculado a las cuentas de usuarios y su límite de crédito
+  function activarSubtabF4(sub) {
+    const tabCli = document.getElementById('sp-f4-tab-clientes');
+    const tabProv = document.getElementById('sp-f4-tab-proveedores');
+    const tabCons = document.getElementById('sp-f4-tab-consumos');
+    const secCli = document.getElementById('sp-f4-pane-clientes') || document.getElementById('sp-f4-seccion-clientes');
+    const secProv = document.getElementById('sp-f4-pane-proveedores') || document.getElementById('sp-f4-seccion-proveedores');
+    const secCons = document.getElementById('sp-f4-pane-consumos') || document.getElementById('sp-f4-seccion-consumos');
+
+    [tabCli, tabProv, tabCons].forEach(b => {
+      if (!b) return;
+      b.classList.remove('active', 'is-active', 'activo');
+      b.setAttribute('aria-selected', 'false');
+    });
+
+    if (secCli) {
+      secCli.hidden = (sub !== 'clientes');
+      secCli.style.display = (sub === 'clientes') ? '' : 'none';
+    }
+    if (secProv) {
+      secProv.hidden = (sub !== 'proveedores');
+      secProv.style.display = (sub === 'proveedores') ? '' : 'none';
+    }
+    if (secCons) {
+      secCons.hidden = (sub !== 'consumos');
+      secCons.style.display = (sub === 'consumos') ? '' : 'none';
+    }
+
+    if (sub === 'clientes' && tabCli) {
+      tabCli.classList.add('active', 'activo');
+      tabCli.setAttribute('aria-selected', 'true');
+      if (typeof spRenderClientes === 'function') spRenderClientes();
+    } else if (sub === 'proveedores' && tabProv) {
+      tabProv.classList.add('active', 'activo');
+      tabProv.setAttribute('aria-selected', 'true');
+      if (typeof spF4RenderProveedores === 'function') spF4RenderProveedores();
+    } else if (sub === 'consumos' && tabCons) {
+      tabCons.classList.add('active', 'activo');
+      tabCons.setAttribute('aria-selected', 'true');
+      if (typeof window.spRenderConsumosCuentas === 'function') window.spRenderConsumosCuentas();
+      if (typeof window.spF4RenderConsumosUsuarios === 'function') window.spF4RenderConsumosUsuarios();
+    }
+  }
+
+  window.spF4CambiarSubtab = activarSubtabF4;
+
+  /* FIX_COLOR_LETRAS_SUBTABS_CLARO_OSCURO */
+  (function () {
+    const st = document.createElement('style');
+    st.id = 'sp-fix-subtabs-text-contrast-old'; st.disabled = true;
+    st.textContent = `
+      #sp-f4-tab-clientes:not(.active):not(.activo),
+      #sp-f4-tab-clientes:not(.active):not(.activo) *,
+      #sp-f4-tab-proveedores:not(.active):not(.activo),
+      #sp-f4-tab-proveedores:not(.active):not(.activo) *,
+      #sp-f4-tab-consumos:not(.active):not(.activo),
+      #sp-f4-tab-consumos:not(.active):not(.activo) * {
+        color: #1e293b !important;
+      }
+      body.dark-mode #sp-f4-tab-clientes:not(.active):not(.activo),
+      body.dark-mode #sp-f4-tab-clientes:not(.active):not(.activo) *,
+      body.dark-mode #sp-f4-tab-proveedores:not(.active):not(.activo),
+      body.dark-mode #sp-f4-tab-proveedores:not(.active):not(.activo) *,
+      body.dark-mode #sp-f4-tab-consumos:not(.active):not(.activo),
+      body.dark-mode #sp-f4-tab-consumos:not(.active):not(.activo) * {
+        color: #f8fafc !important;
+      }
+      #sp-f4-tab-clientes.active, #sp-f4-tab-clientes.active *,
+      #sp-f4-tab-proveedores.active, #sp-f4-tab-proveedores.active *,
+      #sp-f4-tab-consumos.active, #sp-f4-tab-consumos.active * {
+        color: #ffffff !important;
+      }
+    `;
+    document.head.appendChild(st);
+  })();
+
+  /* HOOK_BOTON_CONSUMO_PROPIO_DIRECTO */
+  document.addEventListener('click', function (ev) {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    const t = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (t.includes('consumo propio') && !btn.closest('#sp-consumo-overlay')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      if (typeof window.spAbrirModalConsumoPropio === 'function') {
+        window.spAbrirModalConsumoPropio();
+      }
+    }
+  }, true);
+
+// Listener duplicado desactivado
+})();
+
+  /* CAPTURE_MODAL_ESTADO_CONSUMO */
+  document.addEventListener('click', function (ev) {
+    if (!window._spEstadoCuentaConsumoId) return;
+    const modal = document.getElementById('modal-estado-cuenta-cliente');
+    if (!modal || !modal.contains(ev.target)) return;
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim().toLowerCase();
+    const oc = (btn.getAttribute('onclick') || '').toLowerCase();
+
+    if (txt === 'abonar' || oc.includes('abonar')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      window.spAbonarUsuarioConsumo(window._spEstadoCuentaConsumoId, false);
+    } else if (txt.includes('liquidar') || oc.includes('liquidar')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      window.spAbonarUsuarioConsumo(window._spEstadoCuentaConsumoId, true);
+    } else if (txt === 'cerrar' || txt === '✕' || oc.includes('cerrar')) {
+      window._spEstadoCuentaConsumoId = null;
+    }
+  }, true);
+
+
+  /* PATCH_IMPRESION_SALDO_CONSUMO */
+  if (typeof spCalcularSaldoDeudorCliente === 'function' && !spCalcularSaldoDeudorCliente._spConsWrapped) {
+    const _origCalcSaldo = spCalcularSaldoDeudorCliente;
+    spCalcularSaldoDeudorCliente = function (id, nombre) {
+      if (window._spEstadoCuentaConsumoId && String(id) === String(window._spEstadoCuentaConsumoId)) {
+        return calcularSaldoUsuario(id, nombre);
+      }
+      return _origCalcSaldo.apply(this, arguments);
+    };
+    spCalcularSaldoDeudorCliente._spConsWrapped = true;
+  }
+
+
+  /* WRAP_IMPRIMIR_ABONO_CONSUMO */
+  if (typeof spImprimirAbonoPorIndiceCliente === 'function' && !spImprimirAbonoPorIndiceCliente._spConsWrapped) {
+    const _origImpAbono = spImprimirAbonoPorIndiceCliente;
+    spImprimirAbonoPorIndiceCliente = function (idx) {
+      if (window._spEstadoCuentaConsumoId) {
+        const abono = (window.spAbonosEstadoCliente || [])[idx];
+        const cli = window.spClienteEstadoActual || {};
+        if (!abono) return;
+        const saldoRest = calcularSaldoUsuario(cli.id, cli.nombre);
+        if (typeof spMostrarComprobantePagoCliente === 'function') {
+          return spMostrarComprobantePagoCliente({
+            cliente: cli,
+            abono: {
+              id: abono.id || ('AB-' + Date.now()),
+              fechaISO: abono.fechaISO || '',
+              hora: abono.hora || '',
+              monto: Number(abono.monto || 0),
+              formaPago: abono.formaPago || 'Efectivo',
+              cajero: abono.cajero || 'Administrador',
+              concepto: 'Abono consumo usuario: ' + (cli.nombre || '')
+            },
+            saldoRestante: saldoRest
+          });
+        }
+      }
+      return _origImpAbono.apply(this, arguments);
+    };
+    spImprimirAbonoPorIndiceCliente._spConsWrapped = true;
+  }
+
+
+  
+  
+  /* IMPRIMIR_ABONO_AUTOCONTENIDO */
+  (function () {
+    function _esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function _fmt(n) {
+      const v = Number(n || 0);
+      return v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function abrirComprobanteAbonoPorIndice(indice) {
+      const abono = (window.spAbonosEstadoCliente || [])[Number(indice)];
+      const cliente = window.spClienteEstadoActual || {};
+      if (!abono) return;
+
+      const saldoRest = Number.isFinite(Number(abono.saldoRestante))
+        ? Number(abono.saldoRestante)
+        : 0;
+
+      const prev = document.getElementById('sp-modal-comprobante-abono-print');
+      if (prev) prev.remove();
+
+      const concepto = abono.concepto || ('Abono consumo usuario: ' + (cliente.nombre || ''));
+      const htmlTicket = `
+        <div style="font-family:Arial,sans-serif;color:#111;padding:18px 22px;background:#fff;">
+          <h2 style="text-align:center;margin:0 0 4px;">SISTEMAS PALA</h2>
+          <h3 style="text-align:center;margin:0 0 14px;font-size:15px;">COMPROBANTE DE PAGO / ABONO</h3>
+          <hr style="border:0;border-top:1px dashed #777;margin:10px 0;"/>
+          <p style="margin:6px 0;"><strong>Usuario / Cliente:</strong> ${_esc(cliente.nombre || '')}</p>
+          <p style="margin:6px 0;"><strong>Teléfono:</strong> ${_esc(cliente.tel || 'No registrado')}</p>
+          <p style="margin:6px 0;"><strong>Fecha:</strong> ${_esc(abono.fechaISO || '')} ${_esc(abono.hora || '')}</p>
+          <p style="margin:6px 0;"><strong>N° de comprobante:</strong> ${_esc(abono.id || '')}</p>
+          <div style="text-align:center;margin:16px 0;">
+            <div style="font-size:12px;font-weight:700;letter-spacing:.5px;">IMPORTE ABONADO</div>
+            <div style="font-size:26px;font-weight:800;">${_fmt(abono.monto)}</div>
+          </div>
+          <div style="text-align:center;background:#166534;color:#fff;padding:10px;border-radius:6px;margin:12px 0;">
+            <div style="font-size:11px;font-weight:700;">SALDO RESTANTE POR PAGAR</div>
+            <div style="font-size:20px;font-weight:800;">${_fmt(saldoRest)}</div>
+          </div>
+          <p style="margin:6px 0;"><strong>Concepto:</strong> ${_esc(concepto)}</p>
+          <p style="margin:6px 0;"><strong>Forma de pago:</strong> ${_esc(abono.formaPago || 'Efectivo')}</p>
+          <p style="margin:6px 0;"><strong>Recibió:</strong> ${_esc(abono.cajero || 'Administrador')}</p>
+          <p style="text-align:center;color:#555;font-size:11px;margin-top:16px;">Conserve este comprobante. El código identifica este pago.</p>
+        </div>`;
+
+      const ov = document.createElement('div');
+      ov.id = 'sp-modal-comprobante-abono-print';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.68);display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `
+        <div style="background:#fff;color:#111;border-radius:12px;width:min(620px,95vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+            <strong style="font-size:13px;">Comprobante de pago</strong>
+            <button type="button" id="sp-comp-ab-x" style="border:none;background:transparent;font-size:18px;cursor:pointer;">✕</button>
+          </div>
+          <div id="sp-comp-ab-body" style="overflow-y:auto;flex:1;">${htmlTicket}</div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;">
+            <button type="button" id="sp-comp-ab-print" class="btn btn-primary" style="flex:1;">🖨️ Imprimir / Guardar PDF</button>
+            <button type="button" id="sp-comp-ab-close" class="btn btn-secondary">✕ Cerrar</button>
+          </div>
+        </div>`;
+
+      document.body.appendChild(ov);
+      document.getElementById('sp-comp-ab-x').onclick = () => ov.remove();
+      document.getElementById('sp-comp-ab-close').onclick = () => ov.remove();
+      document.getElementById('sp-comp-ab-print').onclick = () => {
+        const iframe = document.createElement('iframe');
+        iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        iframe.contentDocument.open();
+        iframe.contentDocument.write('<!doctype html><html><head><meta charset="utf-8"><title>Comprobante</title></head><body>' + htmlTicket + '</body></html>');
+        iframe.contentDocument.close();
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        setTimeout(() => iframe.remove(), 1000);
+      };
+    }
+
+    window.spImprimirAbonoPorIndiceCliente = abrirComprobanteAbonoPorIndice;
+
+    document.addEventListener('click', function (ev) {
+      if (!window._spEstadoCuentaConsumoId) return;
+      const fila = ev.target.closest('#cli-estado-abonos .sp-estado-abono-fila');
+      const btn = ev.target.closest('button');
+      if (!fila || !btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      const filas = Array.from(document.querySelectorAll('#cli-estado-abonos .sp-estado-abono-fila'));
+      const idx = filas.indexOf(fila);
+      if (idx >= 0) abrirComprobanteAbonoPorIndice(idx);
+    }, true);
+  })();
+
+
+  
+  /* BUSCAR_COMPROBANTE_CONSUMO_HOOK */
+  (function () {
+    function _escB(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function _fmtB(n) {
+      return Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function leerClaveArr(k) {
+      try {
+        if (typeof spGet === 'function') {
+          const v = spGet(k);
+          if (Array.isArray(v)) return v;
+        }
+        const p = JSON.parse(localStorage.getItem(k) || '[]');
+        return Array.isArray(p) ? p : [];
+      } catch (_) { return []; }
+    }
+
+    function evaluarBusquedaConsumo(inp) { if (!inp || inp.closest("#tab-ventas") || !inp.closest("[role=dialog], .sp-modal")) return; if (!inp || inp.closest("#tab-ventas") || !inp.closest(".sp-modal, [role=dialog], #modal-consumo-propio, #sp-modal-consumo-propio")) return;
+      if (!inp || inp.closest('#tab-ventas')) return;
+      const q = String(inp.value || '').trim().toLowerCase();
+      if (!q) return;
+
+      // Subir por los padres hasta encontrar la tarjeta que dice "Buscar comprobante"
+      let card = inp.parentElement;
+      while (card && card !== document.body && !(card.textContent || '').includes('Buscar comprobante')) {
+        card = card.parentElement;
+      }
+      if (!card || card === document.body) return;
+
+      // Encontrar el cuadro de resultado (el que dice "No se encontró..." o debajo del input)
+      const cajaRes = Array.from(card.querySelectorAll('div')).find(d =>
+        d !== card &&
+        !d.contains(inp) &&
+        ((d.textContent || '').includes('No se encontró') || d.className.includes('res') || d.style.border)
+      );
+      if (!cajaRes || cajaRes.closest("#tab-ventas")) return;
+
+      const abs = leerClaveArr('sp_abonos_consumo_usuarios_v1');
+      const tks = leerClaveArr('sp_consumos_propios_v1');
+      const matchAb = abs.find(a => String(a.id || '').toLowerCase().includes(q));
+      const matchTk = !matchAb ? tks.find(t => String(t.id || '').toLowerCase().includes(q)) : null;
+
+      if (matchAb) {
+        const idxGlobal = (window.spAbonosEstadoCliente || []).findIndex(x => String(x.id) === String(matchAb.id));
+        cajaRes.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 2px;">
+            <div>
+              <strong style="color:#4ade80;">Abono ${_escB(matchAb.id)}</strong><br/>
+              <small>${_escB(matchAb.usuario || '')} · ${_escB(matchAb.fechaISO || '')} ${_escB(matchAb.hora || '')} · ${_escB(matchAb.formaPago || 'Efectivo')}</small>
+            </div>
+            <div style="text-align:right;">
+              <strong style="font-size:15px;">${_fmtB(matchAb.monto)}</strong><br/>
+              <button type="button" id="sp-btn-ver-abono-buscado" class="btn btn-primary" style="padding:3px 9px;font-size:12px;margin-top:4px;">Ver comprobante</button>
+            </div>
+          </div>`;
+        const bVer = document.getElementById('sp-btn-ver-abono-buscado');
+        if (bVer) {
+          bVer.onclick = () => {
+            const btnCerrar = Array.from(card.querySelectorAll('button')).find(b => b.textContent.trim() === 'Cerrar');
+            if (btnCerrar) btnCerrar.click();
+            if (idxGlobal >= 0 && typeof window.spImprimirAbonoPorIndiceCliente === 'function') {
+              window.spImprimirAbonoPorIndiceCliente(idxGlobal);
+            } else {
+              window.spAbonosEstadoCliente = [matchAb];
+              window.spClienteEstadoActual = { nombre: matchAb.usuario || '', tel: '' };
+              if (typeof window.spImprimirAbonoPorIndiceCliente === 'function') window.spImprimirAbonoPorIndiceCliente(0);
+            }
+          };
+        }
+      } else if (matchTk) {
+        cajaRes.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 2px;">
+            <div>
+              <strong style="color:#60a5fa;">Ticket #${_escB(matchTk.id)}</strong><br/>
+              <small>${_escB(matchTk.usuario || '')} · ${_escB(matchTk.fechaISO || '')} ${_escB(matchTk.hora || '')}</small>
+            </div>
+            <div style="text-align:right;">
+              <strong style="font-size:15px;">${_fmtB(matchTk.costoTotal ?? matchTk.total ?? 0)}</strong><br/>
+              <small>Consumo interno (Costo)</small>
+            </div>
+          </div>`;
+      }
+    }
+
+    document.addEventListener('input', function (ev) {
+      const inp = ev.target;
+      if (!inp || inp.tagName !== 'INPUT') return;
+      if (inp.id === 'sp-vf-buscar' || inp.id === 'input-codigo' || inp.closest('#tab-ventas')) return;
+      setTimeout(() => evaluarBusquedaConsumo(inp), 0);
+    }, true);
+  })();
+
+
+  /* IMPRIMIR_EDO_ABONOS_COMPLETO_CONSUMO */
+  (function () {
+    function _escE(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function _fmtE(n) {
+      return Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    document.addEventListener('click', function (ev) {
+      if (!window._spEstadoCuentaConsumoId) return;
+      const modal = document.getElementById('modal-estado-cuenta-cliente');
+      if (!modal || !modal.contains(ev.target)) return;
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      if (!txt.includes('abonos completo')) return;
+
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+
+      const abonos = Array.isArray(window.spAbonosEstadoCliente) ? window.spAbonosEstadoCliente : [];
+      const cli = window.spClienteEstadoActual || {};
+      if (!abonos.length) {
+        alert('Este usuario todavía no tiene abonos registrados para imprimir.');
+        return;
+      }
+
+      const totAbonado = abonos.reduce((s, a) => s + Number(a.monto || 0), 0);
+      const totConsumos = Number(window.spTotalComprasEstadoCliente || 0);
+      const saldoActual = Math.max(0, +(totConsumos - totAbonado).toFixed(2));
+      const ahora = new Date();
+      const fechaEmision = ahora.toLocaleDateString('es-AR') + ' ' + ahora.toTimeString().slice(0, 5);
+
+      const filasHtml = abonos.map(a => `
+        <tr>
+          <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;"><strong>${_escE(a.id || '')}</strong></td>
+          <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;">${_escE((a.fechaISO || '') + ' ' + (a.hora || ''))}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;">${_escE(a.formaPago || 'Efectivo')}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;">${_escE(a.cajero || 'Administrador')}</td>
+          <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;text-align:right;font-weight:700;color:#166534;">${_fmtE(a.monto)}</td>
+        </tr>`).join('');
+
+      const htmlDoc = `
+        <div style="font-family:Arial,sans-serif;color:#111;padding:20px 24px;background:#fff;">
+          <h2 style="text-align:center;margin:0 0 4px;">SISTEMAS PALA</h2>
+          <h3 style="text-align:center;margin:0 0 14px;font-size:15px;">ESTADO DE ABONOS COMPLETO · CONSUMO DE USUARIOS</h3>
+          <hr style="border:0;border-top:1px dashed #777;margin:10px 0;"/>
+          <p style="margin:5px 0;"><strong>Usuario:</strong> ${_escE(cli.nombre || '')}</p>
+          <p style="margin:5px 0;"><strong>Teléfono:</strong> ${_escE(cli.tel || 'No registrado')}</p>
+          <p style="margin:5px 0;"><strong>Fecha de emisión:</strong> ${_escE(fechaEmision)}</p>
+          <table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="text-align:left;padding:7px 8px;border-bottom:2px solid #94a3b8;">Comprobante</th>
+                <th style="text-align:left;padding:7px 8px;border-bottom:2px solid #94a3b8;">Fecha y Hora</th>
+                <th style="text-align:left;padding:7px 8px;border-bottom:2px solid #94a3b8;">Forma Pago</th>
+                <th style="text-align:left;padding:7px 8px;border-bottom:2px solid #94a3b8;">Recibió</th>
+                <th style="text-align:right;padding:7px 8px;border-bottom:2px solid #94a3b8;">Importe</th>
+              </tr>
+            </thead>
+            <tbody>${filasHtml}</tbody>
+          </table>
+          <div style="margin-top:16px;padding:12px;border:1px solid #94a3b8;border-radius:6px;background:#f8fafc;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Total consumos registrados:</span><strong>${_fmtE(totConsumos)}</strong></div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#166534;"><span>Total abonado (${abonos.length} pago/s):</span><strong>${_fmtE(totAbonado)}</strong></div>
+            <div style="display:flex;justify-content:space-between;font-size:16px;border-top:1px solid #cbd5e1;padding-top:6px;margin-top:6px;"><span><strong>SALDO RESTANTE POR PAGAR:</strong></span><strong>${_fmtE(saldoActual)}</strong></div>
+          </div>
+        </div>`;
+
+      const prev = document.getElementById('sp-modal-edo-abonos-completo');
+      if (prev) prev.remove();
+
+      const ov = document.createElement('div');
+      ov.id = 'sp-modal-edo-abonos-completo';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.68);display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `
+        <div style="background:#fff;color:#111;border-radius:12px;width:min(720px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+            <strong style="font-size:13px;">Estado de Abonos Completo</strong>
+            <button type="button" id="sp-edo-ab-x" style="border:none;background:transparent;font-size:18px;cursor:pointer;">✕</button>
+          </div>
+          <div style="overflow-y:auto;flex:1;">${htmlDoc}</div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;">
+            <button type="button" id="sp-edo-ab-print" class="btn btn-primary" style="flex:1;">🖨️ Imprimir / Guardar PDF</button>
+            <button type="button" id="sp-edo-ab-close" class="btn btn-secondary">✕ Cerrar</button>
+          </div>
+        </div>`;
+
+      document.body.appendChild(ov);
+      document.getElementById('sp-edo-ab-x').onclick = () => ov.remove();
+      document.getElementById('sp-edo-ab-close').onclick = () => ov.remove();
+      document.getElementById('sp-edo-ab-print').onclick = () => {
+        const iframe = document.createElement('iframe');
+        iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        iframe.contentDocument.open();
+        iframe.contentDocument.write('<!doctype html><html><head><meta charset="utf-8"><title>Estado de Abonos Completo</title></head><body>' + htmlDoc + '</body></html>');
+        iframe.contentDocument.close();
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        setTimeout(() => iframe.remove(), 1000);
+      };
+    }, true);
+  })();
+
+
+  
+  /* IMPRIMIR_ESTADO_MES_TICKET_CONSUMO */
+  (function () {
+    function _escI(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function _fmtI(n) {
+      return Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function _nombreComercio() {
+      try {
+        if (typeof spGet === 'function' && typeof SP_KEYS !== 'undefined' && SP_KEYS.CONFIG) {
+          const c = spGet(SP_KEYS.CONFIG) || {};
+          if (c.nombre || c.nombreNegocio || c.razonSocial) return c.nombre || c.nombreNegocio || c.razonSocial;
+        }
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.includes('config')) continue;
+          const v = JSON.parse(localStorage.getItem(k) || 'null');
+          if (v && typeof v === 'object' && (v.nombreNegocio || v.nombreComercio || v.razonSocial)) {
+            return v.nombreNegocio || v.nombreComercio || v.razonSocial;
+          }
+        }
+      } catch (_) {}
+      return 'Sistemas Pala';
+    }
+
+    function abrirVistaPreviaImpresionConsumo(tituloModal, etiquetaPeriodo, ticketsLista) {
+      const cli = window.spClienteEstadoActual || {};
+      const abonos = Array.isArray(window.spAbonosEstadoCliente) ? window.spAbonosEstadoCliente : [];
+      const totPeriodo = ticketsLista.reduce((s, t) => s + Number(t.total || 0), 0);
+      const totTotalGeneral = Number(window.spTotalComprasEstadoCliente || totPeriodo);
+      const totAbonado = abonos.reduce((s, a) => s + Number(a.monto || 0), 0);
+      const saldoAbonar = Math.max(0, +(totTotalGeneral - totAbonado).toFixed(2));
+      const comercio = _nombreComercio();
+
+      const filasHtml = ticketsLista.length ? ticketsLista.map(tk => {
+        const items = Array.isArray(tk.items) ? tk.items : [];
+        const detalleLineas = items.map(it => {
+          const cant = Number(it.cantidad || 1);
+          const desc = _escI(it.desc || it.nombre || 'Artículo');
+          const pUnit = _fmtI(it.precio || 0);
+          return `<div style="color:#111111 !important;line-height:1.45;">${cant} x ${desc} x ${pUnit}</div>`;
+        }).join('') || '<div style="color:#555555 !important;">Sin detalle</div>';
+
+        const subLineas = items.map(it => {
+          const sub = _fmtI(it.importe ?? it.subtotal ?? 0);
+          return `<div style="color:#111111 !important;line-height:1.45;">${sub}</div>`;
+        }).join('') || `<div style="color:#111111 !important;">${_fmtI(tk.total)}</div>`;
+
+        return `
+          <tr style="background:#ffffff !important;color:#111111 !important;">
+            <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;vertical-align:top;color:#111111 !important;white-space:nowrap;">${_escI((tk.fechaISO || '') + ' ' + (tk.hora || ''))}</td>
+            <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;vertical-align:top;color:#111111 !important;white-space:nowrap;">#${_escI(tk.id || '')}</td>
+            <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;vertical-align:top;color:#111111 !important;">${_escI(tk.cajero || cli.nombre || '')}</td>
+            <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;vertical-align:top;color:#111111 !important;">${detalleLineas}</td>
+            <td style="padding:7px 8px;border-bottom:1px solid #cbd5e1;vertical-align:top;text-align:right;color:#111111 !important;white-space:nowrap;">${subLineas}</td>
+          </tr>`;
+      }).join('') : `
+        <tr style="background:#ffffff !important;color:#111111 !important;">
+          <td colspan="5" style="padding:14px;text-align:center;color:#475569 !important;">No hay tickets registrados en este período.</td>
+        </tr>`;
+
+      const htmlDoc = `
+        <div class="sp-doc-resumen-mensual" style="font-family:Arial,sans-serif;color:#111111 !important;background:#ffffff !important;padding:30px 38px;min-height:76vh;box-sizing:border-box;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:14px;">
+            <div>
+              <div style="font-size:32px;font-weight:800;line-height:1.1;color:#111111 !important;">${_escI(comercio)}</div>
+              <div style="font-size:16px;font-weight:600;color:#334155 !important;margin-top:4px;">Sistemas Pala · Consumo de Usuarios</div>
+            </div>
+            <div style="min-width:255px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#ffffff !important;">
+              <div style="padding:6px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#111111 !important;">Usuario: <strong>${_escI(cli.nombre || '')}</strong></div>
+              <div style="padding:6px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#111111 !important;">Período: <strong>${_escI(etiquetaPeriodo)}</strong></div>
+              <div style="padding:6px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#111111 !important;">Tickets: <strong>${ticketsLista.length}</strong></div>
+              <div style="background:#166534 !important;color:#ffffff !important;padding:9px 12px;font-size:15px;font-weight:800;">
+                SALDO A ABONAR: ${_fmtI(saldoAbonar)}
+              </div>
+            </div>
+          </div>
+
+          <div style="font-size:20px;font-weight:800;color:#111111 !important;margin:10px 0 8px;">Estado de Cuenta Corriente</div>
+
+          <table style="width:100%;border-collapse:collapse;font-family:Arial,sans-serif !important;font-size:13px;background:#ffffff !important;color:#111111 !important;">
+            <thead>
+              <tr style="background:#1e293b !important;color:#ffffff !important;">
+                <th style="text-align:left;padding:8px;background:#e2e8f0 !important;color:#0f172a !important;-webkit-text-fill-color:#0f172a !important;border-bottom:1.5px solid #94a3b8 !important;">Fecha / Hora</th>
+                <th style="text-align:left;padding:8px;background:#e2e8f0 !important;color:#0f172a !important;-webkit-text-fill-color:#0f172a !important;border-bottom:1.5px solid #94a3b8 !important;">Ticket</th>
+                <th style="text-align:left;padding:8px;background:#e2e8f0 !important;color:#0f172a !important;-webkit-text-fill-color:#0f172a !important;border-bottom:1.5px solid #94a3b8 !important;">Cajero</th>
+                <th style="text-align:left;padding:8px;background:#e2e8f0 !important;color:#0f172a !important;-webkit-text-fill-color:#0f172a !important;border-bottom:1.5px solid #94a3b8 !important;">Detalle de Productos (Cant. x Descripción x Precio)</th>
+                <th style="text-align:right;padding:8px;background:#e2e8f0 !important;color:#0f172a !important;-webkit-text-fill-color:#0f172a !important;border-bottom:1.5px solid #94a3b8 !important;">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody style="background:#ffffff !important;color:#111111 !important;">
+              ${filasHtml}
+            </tbody>
+          </table>
+
+          <div style="text-align:right;margin-top:10px;font-size:14px;font-weight:800;color:#111111 !important;">
+            Total gastado en ${_escI(etiquetaPeriodo)}: ${_fmtI(totPeriodo)}
+          </div>
+          <div style="text-align:center;margin-top:12px;font-size:12px;color:#475569 !important;">
+            ¡Gracias por su consulta!
+          </div>
+        </div>`;
+
+      const prev = document.getElementById('sp-modal-impresion-estado-consumo');
+      if (prev) prev.remove();
+
+      const ov = document.createElement('div');
+      ov.id = 'sp-modal-impresion-estado-consumo';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.68);display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `
+        <div style="background:#ffffff !important;color:#111111 !important;border-radius:12px;width:min(940px,95vw);height:95vh;max-height:95vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc !important;color:#111111 !important;">
+            <span style="width:20px;"></span>
+            <strong style="font-size:13px;color:#111111 !important;">${_escI(tituloModal)}</strong>
+            <button type="button" id="sp-imp-est-x" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:#111111 !important;">✕</button>
+          </div>
+          <div style="overflow-y:auto;flex:1;background:#ffffff !important;"><style>#sp-modal-impresion-estado-consumo th { background:#e2e8f0 !important; color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; border-bottom:1.5px solid #94a3b8 !important; }</style>${htmlDoc}</div>
+          <div style="display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid #e2e8f0;background:#f8fafc !important;">
+            <button type="button" id="sp-imp-est-print" class="btn btn-primary" style="flex:1;">🖨️ Imprimir / Guardar PDF</button>
+            <button type="button" id="sp-imp-est-wa" class="btn btn-success" style="flex:1;background:#16a34a;color:#fff;border:none;">📲 Enviar por WhatsApp</button>
+            <button type="button" id="sp-imp-est-close" class="btn btn-secondary">✕ Cerrar</button>
+          </div>
+        </div>`;
+
+      document.body.appendChild(ov);
+      document.getElementById('sp-imp-est-x').onclick = () => ov.remove();
+      document.getElementById('sp-imp-est-close').onclick = () => ov.remove();
+      document.getElementById('sp-imp-est-wa').onclick = () => {
+        const tel = String(cli.tel || '').replace(/\D/g, '');
+        const txtWa = encodeURIComponent(
+          `*${comercio}* - Estado de Cuenta (${etiquetaPeriodo})\n` +
+          `Usuario: ${cli.nombre || ''}\n` +
+          `Tickets: ${ticketsLista.length}\n` +
+          `Total período: ${_fmtI(totPeriodo)}\n` +
+          `Saldo a abonar: ${_fmtI(saldoAbonar)}`
+        );
+        const url = tel ? `https://wa.me{tel}?text=${txtWa}` : `https://wa.me{txtWa}`;
+        window.open(url, '_blank');
+      };
+      document.getElementById('sp-imp-est-print').onclick = () => {
+        const iframe = document.createElement('iframe');
+        iframe.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        iframe.contentDocument.open();
+        iframe.contentDocument.write('<!doctype html><html><head><meta charset="utf-8"><title>' + _escI(tituloModal) + '</title></head><body style="margin:0;background:#fff;color:#111;">' + htmlDoc + '</body></html>');
+        iframe.contentDocument.close();
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        setTimeout(() => iframe.remove(), 1000);
+      };
+    }
+
+    document.addEventListener('click', function (ev) {
+      if (!window._spEstadoCuentaConsumoId) return;
+      const modal = document.getElementById('modal-estado-cuenta-cliente');
+      if (!modal || !modal.contains(ev.target)) return;
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      const id = btn.id || '';
+      const cli = window.spClienteEstadoActual || {};
+
+      if (txt.includes('imprimir estado') || id === 'cli-estado-imprimir-todo') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const todos = Array.isArray(window.spVentasEstadoCliente) ? window.spVentasEstadoCliente : [];
+        const meses = Array.isArray(window.spMesesEstadoCliente) ? window.spMesesEstadoCliente : [];
+        if (!todos.length) {
+          alert('Este usuario todavía no tiene consumos registrados para imprimir.');
+          return;
+        }
+        const prevSel = document.getElementById('sp-modal-elegir-periodo-consumo');
+        if (prevSel) prevSel.remove();
+
+        const opcionesMeses = meses.map(([clave, grp]) =>
+          `<option value="${_escI(clave)}">${_escI(grp.etiqueta)} (${grp.tickets.length} ticket/s)</option>`
+        ).join('');
+
+        const dlg = document.createElement('div');
+        dlg.id = 'sp-modal-elegir-periodo-consumo';
+        dlg.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(8,15,30,0.72);display:flex;align-items:center;justify-content:center;padding:16px;';
+        dlg.innerHTML = `
+          <div style="background:#17253b;color:#f1f5f9;border:1px solid #334155;border-radius:14px;width:min(450px,94vw);padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,0.55);font-family:Arial,sans-serif;">
+            <h3 style="margin:0 0 6px;font-size:18px;font-weight:800;color:#ffffff;">Imprimir Estado de Cuenta</h3>
+            <p style="margin:0 0 16px;font-size:13px;color:#94a3b8;">Elegí un período para preparar la impresión.</p>
+            <label style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Período a imprimir</label>
+            <select id="sp-sel-periodo-imp-consumo" style="width:100%;padding:10px 12px;border-radius:8px;border:2px solid #22d3ee;background:#0f172a;color:#f8fafc;font-size:14px;outline:none;">
+              <option value="__ALL__">Todos los meses</option>
+              ${opcionesMeses}
+            </select>
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+              <button type="button" id="sp-btn-periodo-cancel" style="padding:8px 16px;border-radius:8px;border:1px solid #475569;background:#334155;color:#e2e8f0;font-weight:700;cursor:pointer;">Cancelar</button>
+              <button type="button" id="sp-btn-periodo-ok" style="padding:8px 18px;border-radius:8px;border:none;background:#2563eb;color:#ffffff;font-weight:700;cursor:pointer;">Imprimir</button>
+            </div>
+          </div>`;
+
+        document.body.appendChild(dlg);
+        document.getElementById('sp-btn-periodo-cancel').onclick = () => dlg.remove();
+        document.getElementById('sp-btn-periodo-ok').onclick = () => {
+          const val = document.getElementById('sp-sel-periodo-imp-consumo').value;
+          dlg.remove();
+          if (val === '__ALL__') {
+            abrirVistaPreviaImpresionConsumo('Estado de cuenta - ' + (cli.nombre || ''), 'Todos los meses', todos);
+          } else {
+            const grp = meses.find(([k]) => k === val);
+            const tks = grp ? grp[1].tickets.map(x => x.venta) : [];
+            const etq = grp ? grp[1].etiqueta : val;
+            abrirVistaPreviaImpresionConsumo('Resumen mensual - ' + (cli.nombre || ''), etq, tks);
+          }
+        };
+      } else if (txt === 'imprimir mes' || id === 'cli-estado-imprimir-mes') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const claveMes = window.spMesEstadoClienteActual;
+        const grupo = (window.spMesesEstadoCliente || []).find(([k]) => k === claveMes);
+        const tksMes = grupo ? grupo[1].tickets.map(x => x.venta) : [];
+        const etiquetaMes = grupo ? grupo[1].etiqueta : 'Mes seleccionado';
+        abrirVistaPreviaImpresionConsumo('Resumen mensual - ' + (cli.nombre || ''), etiquetaMes, tksMes);
+      } else if (txt === 'imprimir ticket' || id === 'cli-estado-imprimir-ticket') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const idxTk = window.spTicketEstadoClienteActual;
+        const tk = (window.spVentasEstadoCliente || [])[Number(idxTk)];
+        if (!tk) return;
+        abrirVistaPreviaImpresionConsumo('Ticket #' + (tk.id || '') + ' - ' + (cli.nombre || ''), 'Ticket #' + (tk.id || ''), [tk]);
+      }
+    }, true);
+  })();
+
+
+  /* CSS_SUBTABS_MODO_OSCURO_BLANCO */
+  (function () {
+    const st = document.createElement('style');
+    st.id = 'sp-style-subtabs-f4-dark-old'; st.disabled = true;
+    st.textContent = `
+      body.dark-mode #sp-f4-tab-clientes:not(.active):not(.is-active),
+      body.dark-mode #sp-f4-tab-proveedores:not(.active):not(.is-active),
+      body.dark-mode #sp-f4-tab-consumos:not(.active):not(.is-active),
+      body.dark #sp-f4-tab-clientes:not(.active):not(.is-active),
+      body.dark #sp-f4-tab-proveedores:not(.active):not(.is-active),
+      body.dark #sp-f4-tab-consumos:not(.active):not(.is-active),
+      html[data-theme="dark"] #sp-f4-tab-clientes:not(.active):not(.is-active),
+      html[data-theme="dark"] #sp-f4-tab-proveedores:not(.active):not(.is-active),
+      html[data-theme="dark"] #sp-f4-tab-consumos:not(.active):not(.is-active),
+      body.sp-dark #sp-f4-tab-clientes:not(.active):not(.is-active),
+      body.sp-dark #sp-f4-tab-proveedores:not(.active):not(.is-active),
+      body.sp-dark #sp-f4-tab-consumos:not(.active):not(.is-active) {
+        color: #f8fafc !important;
+      }
+      body.dark-mode #sp-f4-tab-clientes:not(.active):not(.is-active) span,
+      body.dark-mode #sp-f4-tab-proveedores:not(.active):not(.is-active) span,
+      body.dark-mode #sp-f4-tab-consumos:not(.active):not(.is-active) span,
+      body.dark #sp-f4-tab-clientes:not(.active):not(.is-active) span,
+      body.dark #sp-f4-tab-proveedores:not(.active):not(.is-active) span,
+      body.dark #sp-f4-tab-consumos:not(.active):not(.is-active) span,
+      html[data-theme="dark"] #sp-f4-tab-clientes:not(.active):not(.is-active) span,
+      html[data-theme="dark"] #sp-f4-tab-proveedores:not(.active):not(.is-active) span,
+      html[data-theme="dark"] #sp-f4-tab-consumos:not(.active):not(.is-active) span,
+      body.sp-dark #sp-f4-tab-clientes:not(.active):not(.is-active) span,
+      body.sp-dark #sp-f4-tab-proveedores:not(.active):not(.is-active) span,
+      body.sp-dark #sp-f4-tab-consumos:not(.active):not(.is-active) span {
+        color: #f8fafc !important;
+      }
+    `;
+    document.head.appendChild(st);
+  })();
+
+
+  
+  /* COLORES_COLUMNAS_CONSUMO_CLARO_OSCURO */
+  (function () {
+    const st = document.createElement('style');
+    st.id = 'sp-style-colores-consumo-tabla';
+    st.textContent = `
+      /* Asegurar que el botón Clientes inactivo nunca pierda su texto en Modo Claro */
+      #sp-f4-tab-clientes {
+        min-width: max-content !important;
+        opacity: 1 !important;
+      }
+      #sp-f4-tab-clientes:not(.active):not(.is-active) {
+        color: #1e293b !important;
+        background: transparent !important;
+      }
+      #sp-f4-tab-clientes:not(.active):not(.is-active) span {
+        display: inline !important;
+        opacity: 1 !important;
+        color: #1e293b !important;
+      }
+
+      /* Colores de montos en Modo Claro (idénticos a Clientes) */
+      #tabla-consumos-usuarios td:nth-child(4),
+      #tabla-consumos-usuarios td:nth-child(4) * {
+        color: #15803d !important;
+        font-weight: 700 !important;
+      }
+      #tabla-consumos-usuarios td:nth-child(5),
+      #tabla-consumos-usuarios td:nth-child(5) * {
+        color: #dc2626 !important;
+        font-weight: 700 !important;
+      }
+      #tabla-consumos-usuarios td:nth-child(6),
+      #tabla-consumos-usuarios td:nth-child(6) * {
+        color: #16a34a !important;
+        font-weight: 700 !important;
+      }
+
+      /* Colores de montos en Modo Oscuro (idénticos a Clientes) */
+      body.dark-mode #tabla-consumos-usuarios td:nth-child(4),
+      body.dark-mode #tabla-consumos-usuarios td:nth-child(4) *,
+      body.dark #tabla-consumos-usuarios td:nth-child(4),
+      body.dark #tabla-consumos-usuarios td:nth-child(4) *,
+      body.sp-dark #tabla-consumos-usuarios td:nth-child(4),
+      body.sp-dark #tabla-consumos-usuarios td:nth-child(4) *,
+      html[data-theme="dark"] #tabla-consumos-usuarios td:nth-child(4),
+      html[data-theme="dark"] #tabla-consumos-usuarios td:nth-child(4) * {
+        color: #6ee7b7 !important;
+      }
+      body.dark-mode #tabla-consumos-usuarios td:nth-child(5),
+      body.dark-mode #tabla-consumos-usuarios td:nth-child(5) *,
+      body.dark #tabla-consumos-usuarios td:nth-child(5),
+      body.dark #tabla-consumos-usuarios td:nth-child(5) *,
+      body.sp-dark #tabla-consumos-usuarios td:nth-child(5),
+      body.sp-dark #tabla-consumos-usuarios td:nth-child(5) *,
+      html[data-theme="dark"] #tabla-consumos-usuarios td:nth-child(5),
+      html[data-theme="dark"] #tabla-consumos-usuarios td:nth-child(5) * {
+        color: #f87171 !important;
+      }
+      body.dark-mode #tabla-consumos-usuarios td:nth-child(6),
+      body.dark-mode #tabla-consumos-usuarios td:nth-child(6) *,
+      body.dark #tabla-consumos-usuarios td:nth-child(6),
+      body.dark #tabla-consumos-usuarios td:nth-child(6) *,
+      body.sp-dark #tabla-consumos-usuarios td:nth-child(6),
+      body.sp-dark #tabla-consumos-usuarios td:nth-child(6) *,
+      html[data-theme="dark"] #tabla-consumos-usuarios td:nth-child(6),
+      html[data-theme="dark"] #tabla-consumos-usuarios td:nth-child(6) * {
+        color: #34d399 !important;
+      }
+    `;
+    document.head.appendChild(st);
+  })();
+
+
+  /* PINTAR_MONTOS_CONSUMO_JS */
+  (function () {
+    function esModoOscuroActual() {
+      const btnTema = Array.from(document.querySelectorAll('button')).find(b => {
+        const t = (b.textContent || '').trim();
+        return t === 'Claro' || t === 'Oscuro' || t.includes('Claro') || t.includes('Oscuro');
+      });
+      if (btnTema) {
+        const txt = (btnTema.textContent || '').trim();
+        if (txt.includes('Claro')) return true;
+        if (txt.includes('Oscuro')) return false;
+      }
+      return document.body.classList.contains('dark-mode') ||
+             document.body.classList.contains('dark') ||
+             document.documentElement.getAttribute('data-theme') === 'dark';
+    }
+
+    function aplicarColoresConsumo() {
+      const tbody = document.getElementById('tabla-consumos-usuarios');
+      if (!tbody) return;
+      const oscuro = esModoOscuroActual();
+      const cLim = oscuro ? '#6ee7b7' : '#0f6b32';
+      const cDeuda = oscuro ? '#f87171' : '#b91c1c';
+      const cDisp = oscuro ? '#34d399' : '#0f6b32';
+
+      tbody.querySelectorAll('tr').forEach(tr => {
+        const tds = tr.querySelectorAll('td');
+        if (tds.length < 6) return;
+        [3, 4, 5].forEach((idx, pos) => {
+          const td = tds[idx];
+          const val = Number(String(td.textContent || '').replace(/[^0-9,-]/g, '').replace(',', '.')) || 0;
+          const color = pos === 0 ? (val > 0 ? cLim : '') : pos === 1 ? (val > 0 ? cDeuda : '') : (val > 0 ? cDisp : '');
+          if (color) {
+            td.style.setProperty('color', color, 'important');
+            td.style.setProperty('font-weight', '800', 'important');
+            td.querySelectorAll('*').forEach(el => {
+              el.style.setProperty('color', color, 'important');
+              el.style.setProperty('font-weight', '800', 'important');
+            });
+          } else {
+            td.style.removeProperty('color');
+          }
+        });
+      });
+
+      // Asegurar texto visible en boton Clientes cuando esta inactivo en Modo Claro
+      const bCli = null; // Desactivado para que mande pintarTabsF4()
+      if (bCli && !bCli.classList.contains('active') && !bCli.classList.contains('is-active')) {
+        bCli.style.setProperty('color', oscuro ? '#f8fafc' : '#1e293b', 'important');
+        bCli.querySelectorAll('span').forEach(sp => {
+          sp.style.setProperty('display', 'inline', 'important');
+          sp.style.setProperty('color', oscuro ? '#f8fafc' : '#1e293b', 'important');
+        });
+      }
+    }
+
+    const tbody = document.getElementById('tabla-consumos-usuarios');
+    if (tbody) {
+      new MutationObserver(aplicarColoresConsumo).observe(tbody, { childList: true, subtree: true });
+    }
+    document.addEventListener('click', () => setTimeout(aplicarColoresConsumo, 40), true);
+    setInterval(aplicarColoresConsumo, 600);
+    setTimeout(aplicarColoresConsumo, 150);
+  })();
+
+/* FIN_MODULO_CONSUMO_F4_V3 */
+
+/* MIGRACION_MOV_CONS_CAJA */
+(function() {
+  setTimeout(function() {
+    try {
+      if (typeof spGet !== 'function' || typeof spSet !== 'function' || typeof SP_KEYS === 'undefined') return;
+      const movs = spGet(SP_KEYS.MOVIMIENTOS) || [];
+      const datosCorte = typeof spObtenerDatosCorteHoy === 'function' ? spObtenerDatosCorteHoy() : null;
+      const turnoAct = datosCorte && datosCorte.turno ? datosCorte.turno : null;
+      if (!turnoAct) return;
+      const cajeroTurno = String(turnoAct.usuario ?? turnoAct.cajero ?? (typeof spCajeroActual !== 'undefined' ? spCajeroActual : ''));
+      let cambio = false;
+      movs.forEach(m => {
+        if (m && String(m.id || '').startsWith('MOV-CONS-') && String(m.tipo || '').toLowerCase() === 'ingreso') {
+          m.tipo = 'ENTRADA';
+          m.turnoId = turnoAct.id;
+          m.cajero = cajeroTurno;
+          if (!m.fechaISO) m.fechaISO = String(m.fecha || '').slice(0, 10) || (typeof spFechaLocalISO === 'function' ? spFechaLocalISO() : '');
+          if (!m.hora) m.hora = String(m.fecha || '').slice(11, 16) || '00:00:00';
+          m.medio = 'Efectivo';
+          cambio = true;
+        }
+      });
+      if (cambio) {
+        spSet(SP_KEYS.MOVIMIENTOS, movs);
+        if (typeof spRenderCorte === 'function') spRenderCorte();
+      }
+    } catch (_) {}
+  }, 1200);
+})();
+
+/* RENDER_ABONOS_EN_CAJA */
+(function() {
+  window.spRenderAbonosEnCaja = function() {
+    try {
+      const ventasRaw = JSON.parse(localStorage.getItem('sp_ventas') || '[]');
+      if (Array.isArray(ventasRaw) && ventasRaw.some(v => v && (v.esAbonoConsumo || String(v.id || '').startsWith('AB-CONS-') || String(v.id || '').startsWith('VTA-AB-CONS-')))) {
+        const limpias = ventasRaw.filter(v => !(v && (v.esAbonoConsumo || String(v.id || '').startsWith('AB-CONS-') || String(v.id || '').startsWith('VTA-AB-CONS-'))));
+        localStorage.setItem('sp_ventas', JSON.stringify(limpias));
+      }
+
+      const abonos = JSON.parse(localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '[]');
+      const lista = Array.isArray(abonos) ? abonos : [];
+
+      const cajaRaw = JSON.parse(localStorage.getItem('sp_caja') || '{}');
+      let turnoAct = null;
+      if (cajaRaw.turnoActivo && !cajaRaw.turnoActivo.cerrado) turnoAct = cajaRaw.turnoActivo;
+      else if (Array.isArray(cajaRaw.turnos)) turnoAct = cajaRaw.turnos.slice().reverse().find(t => t && !t.cerrado) || null;
+
+      if (turnoAct && lista.length) {
+        const cajeroTurno = String(turnoAct.usuario || turnoAct.cajero || 'ulises');
+        const movs = JSON.parse(localStorage.getItem('sp_movimientos') || '[]');
+        let cambioMovs = false;
+        lista.forEach(ab => {
+          if (!ab || !ab.id || Number(ab.monto || 0) <= 0) return;
+          if (!movs.some(m => m && String(m.refAbonoId || '') === String(ab.id))) {
+            const fechaISO = String(ab.fecha || '').slice(0, 10) || String(turnoAct.fechaISO || '');
+            const horaStr = String(ab.fecha || '').slice(11, 16) ? (String(ab.fecha).slice(11, 16) + ':00') : '12:00:00';
+            movs.push({
+              id: 'MOV-' + ab.id,
+              refAbonoId: ab.id,
+              tipo: 'ENTRADA',
+              monto: +Number(ab.monto).toFixed(2),
+              concepto: 'Abono consumo (' + ab.usuario + '): ' + (ab.nota || 'Pago'),
+              fechaISO: fechaISO,
+              hora: horaStr,
+              cajero: cajeroTurno,
+              turnoId: turnoAct.id,
+              medio: 'Efectivo'
+            });
+            cambioMovs = true;
+          }
+        });
+        if (cambioMovs) localStorage.setItem('sp_movimientos', JSON.stringify(movs));
+      }
+
+      const tbody = document.getElementById('tabla-caja-abonos-consumo');
+      const badge = document.getElementById('sp-caja-abonos-total-badge');
+      if (!tbody) return;
+
+      const total = lista.reduce((s, a) => s + Number(a.monto || 0), 0);
+      if (badge) {
+        badge.textContent = 'Total: $ ' + total.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      if (!lista.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:12px;opacity:0.65;">Sin abonos de consumo registrados.</td></tr>';
+        return;
+      }
+
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      tbody.innerHTML = lista.slice().reverse().map(ab =>
+        '<tr>' +
+          '<td style="font-size:12px;">' + esc(ab.fecha || '') + '</td>' +
+          '<td style="font-weight:800;">' + esc(ab.usuario || '') + '</td>' +
+          '<td style="font-size:12px;">' + esc(ab.nota || 'Pago consumo propio') + '</td>' +
+          '<td class="num" style="color:#10b981;font-weight:800;">$ ' + Number(ab.monto || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td>' +
+        '</tr>'
+      ).join('');
+    } catch (e) { console.error(e); }
+  };
+
+  setTimeout(window.spRenderAbonosEnCaja, 600);
+  setInterval(window.spRenderAbonosEnCaja, 3000);
+})();
+
+/* HOOK_SYNC_CONSUMO_V1 */
+(function() {
+  const origSetItem = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function(k, v) {
+    origSetItem(k, v);
+    if (k === 'sp_perdidas_mercaderia_v1' || k === 'sp_abonos_consumo_usuarios_v1') {
+      try {
+        // Disparar sincronizacion inmediata usando el mecanismo nativo de spSet
+        const movs = JSON.parse(localStorage.getItem('sp_movimientos') || '[]');
+        window.dispatchEvent(new CustomEvent('sp-forzar-sync-consumo'));
+        if (typeof window.spF4RenderConsumosUsuarios === 'function') {
+          const pane = document.getElementById('sp-f4-pane-consumos');
+          if (pane && !pane.hidden) window.spF4RenderConsumosUsuarios();
+        }
+      } catch (_) {}
+    }
+  };
+
+  // Al recibir actualizaciones remotas (polling), refrescar la vista de Consumo de Usuarios si esta abierta
+  let ultimoHashConsumo = '';
+  setInterval(function() {
+    try {
+      const h = (localStorage.getItem('sp_perdidas_mercaderia_v1') || '') + '|' + (localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '');
+      if (h !== ultimoHashConsumo) {
+        ultimoHashConsumo = h;
+        if (typeof window.spF4RenderConsumosUsuarios === 'function') {
+          const pane = document.getElementById('sp-f4-pane-consumos');
+          if (pane && !pane.hidden) window.spF4RenderConsumosUsuarios();
+        }
+      }
+    } catch (_) {}
+  }, 2000);
+})();
+
+/* ACTUALIZAR_BADGE_TAB_CONSUMOS */
+(function() {
+  function actualizarBadgeConsumos() {
+    try {
+      const badge = document.getElementById('sp-badge-tab-consumos');
+      if (!badge) return;
+      const perdidas = JSON.parse(localStorage.getItem('sp_perdidas_mercaderia_v1') || '[]');
+      const abonos = JSON.parse(localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '[]');
+      const saldoPorUsuario = new Map();
+      (Array.isArray(perdidas) ? perdidas : []).forEach(p => {
+        if (p && /^consumo\s+(propio|interno)/i.test(String(p.motivo || '').trim())) {
+          const usr = String(p.cajero || p.usuario || '').trim().toLowerCase();
+          if (usr) saldoPorUsuario.set(usr, (saldoPorUsuario.get(usr) || 0) + (Number(p.costoTotal ?? p.costo ?? 0) || 0));
+        }
+      });
+      (Array.isArray(abonos) ? abonos : []).forEach(a => {
+        const usr = String(a && (a.usuario || a.cajero) || '').trim().toLowerCase();
+        if (usr) saldoPorUsuario.set(usr, (saldoPorUsuario.get(usr) || 0) - (Number(a.monto ?? 0) || 0));
+      });
+      let cant = 0;
+      saldoPorUsuario.forEach(s => { if (s > 0.01) cant++; });
+      if (cant > 0) {
+        badge.textContent = cant;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    } catch (_) {}
+  }
+  setTimeout(actualizarBadgeConsumos, 500);
+  setInterval(actualizarBadgeConsumos, 2500);
+})();
+
+
+
+/* SYNC_DIRECTO_CONSUMO_USUARIOS */
+(function() {
+  async function sincronizarConsumosAhora(forzarSubida) {
+    try {
+      if (typeof spSyncActivo === 'function' && !spSyncActivo()) return;
+      if (forzarSubida && typeof spSyncProgramarSubida === 'function') {
+        spSyncProgramarSubida(50);
+      }
+      if (typeof spSyncEsWifiLocal === 'function' && spSyncEsWifiLocal() && typeof spWifiLocalBaseUrl === 'function') {
+        const base = spWifiLocalBaseUrl();
+        const r = await fetch(base + '/api/sync', { cache: 'no-store' });
+        if (r && r.ok) {
+          const d = await r.json();
+          const remP = d && d.payload && Array.isArray(d.payload.sp_perdidas_mercaderia_v1) ? d.payload.sp_perdidas_mercaderia_v1 : [];
+          const remA = d && d.payload && Array.isArray(d.payload.sp_abonos_consumo_usuarios_v1) ? d.payload.sp_abonos_consumo_usuarios_v1 : [];
+          const locP = JSON.parse(localStorage.getItem('sp_perdidas_mercaderia_v1') || '[]');
+          const locA = JSON.parse(localStorage.getItem('sp_abonos_consumo_usuarios_v1') || '[]');
+          const mergeArr = (a, b) => {
+            const m = new Map();
+            const kFn = (x, i) => String((x && (x.id || x.syncId)) || ((x && x.fecha || '') + '|' + (x && (x.cajero || x.usuario) || '') + '|' + (x && (x.producto || x.nota) || '') + '|' + (x && (x.costoTotal || x.costo || x.monto) || '') ));
+            (Array.isArray(a) ? a : []).forEach((it, i) => { if (it) m.set(kFn(it, i), it); });
+            (Array.isArray(b) ? b : []).forEach((it, i) => { if (it) m.set(kFn(it, i), it); });
+            return Array.from(m.values());
+          };
+          const mergedP = mergeArr(locP, remP).filter(p => !String((p && p.motivo) || '').trim().toLowerCase().startsWith('consumo propio'));
+          const mergedA = mergeArr(locA, remA);
+          if (mergedP.length !== locP.length) {
+            localStorage.setItem('sp_perdidas_mercaderia_v1', JSON.stringify(mergedP));
+          }
+          if (mergedA.length !== locA.length) {
+            localStorage.setItem('sp_abonos_consumo_usuarios_v1', JSON.stringify(mergedA));
+          }
+          if (typeof window.spF4RenderConsumosUsuarios === 'function') {
+            const tabC = document.getElementById('sp-f4-pane-consumos');
+            if (tabC && !tabC.hidden) window.spF4RenderConsumosUsuarios();
+          }
+          if (mergedP.length > remP.length || mergedA.length > remA.length) {
+            if (typeof spSyncProgramarSubida === 'function') spSyncProgramarSubida(100);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target && e.target.closest ? e.target.closest('#sp-f4-tab-consumos, #sp-cp-ok, [data-f4-abonar]') : null;
+    if (btn) {
+      setTimeout(() => sincronizarConsumosAhora(true), 250);
+    }
+  }, true);
+
+  window.addEventListener('sp-forzar-sync-consumo', () => { if (typeof spSyncProgramarSubida === 'function') spSyncProgramarSubida(30); setTimeout(() => sincronizarConsumosAhora(true), 120); });
+  setTimeout(() => sincronizarConsumosAhora(true), 2500);
+  setInterval(() => sincronizarConsumosAhora(false), 5000);
+})();
+
+
+
+
+
+
+/* PARCHE_FINAL_SUBTABS_Y_CONSUMO_PROPIO */
+(function () {
+  function esOscuro() {
+    const btnTema = Array.from(document.querySelectorAll('button')).find(b => {
+      const t = (b.textContent || '').trim();
+      return t === 'Claro' || t === 'Oscuro' || t.includes('Claro') || t.includes('Oscuro');
+    });
+    if (btnTema) {
+      const t = (btnTema.textContent || '').trim();
+      if (t.includes('Claro')) return false;
+      if (t.includes('Oscuro')) return true;
+    }
+    return document.body.classList.contains('dark-mode') || document.body.classList.contains('dark');
+  }
+
+  function pintarTabsF4() {
+    ['sp-fix-subtabs-text-contrast', 'sp-style-subtabs-f4-dark', 'sp-fix-subtabs-text-contrast-old', 'sp-style-subtabs-f4-dark-old'].forEach(sid => {
+      const s = document.getElementById(sid);
+      if (s) s.remove();
+    });
+
+    const oscuro = esOscuro();
+    ['sp-f4-tab-clientes', 'sp-f4-tab-proveedores', 'sp-f4-tab-consumos'].forEach(id => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      const secProv = document.getElementById('sp-f4-pane-proveedores') || document.getElementById('sp-f4-seccion-proveedores');
+      const secCons = document.getElementById('sp-f4-seccion-consumos') || document.getElementById('sp-f4-pane-consumos');
+      const provVisible = secProv && !secProv.hidden && secProv.style.display !== 'none' && secProv.offsetParent !== null;
+      const consVisible = secCons && !secCons.hidden && secCons.style.display !== 'none' && secCons.offsetParent !== null;
+
+      let activo = false;
+      if (window._spF4SubtabActual) {
+        activo = (id === 'sp-f4-tab-' + window._spF4SubtabActual);
+      } else
+      if (id === 'sp-f4-tab-proveedores') activo = !!provVisible;
+      else if (id === 'sp-f4-tab-consumos') activo = !!consVisible;
+      else if (id === 'sp-f4-tab-clientes') activo = !provVisible && !consVisible;
+
+      b.classList.toggle('active', activo);
+      b.classList.toggle('activo', activo);
+      b.setAttribute('aria-selected', String(activo));
+
+      const paletaNeon = {
+        'sp-f4-tab-clientes':    { bgAct: 'rgba(14, 165, 233, 0.28)', bgInact: 'rgba(14, 165, 233, 0.12)', border: '#38bdf8', glow: '0 0 12px rgba(56, 189, 248, 0.28)' },
+        'sp-f4-tab-proveedores': { bgAct: 'rgba(245, 158, 11, 0.28)', bgInact: 'rgba(245, 158, 11, 0.12)', border: '#f59e0b', glow: '0 0 12px rgba(245, 158, 11, 0.28)' },
+        'sp-f4-tab-consumos':    { bgAct: 'rgba(168, 85, 247, 0.28)', bgInact: 'rgba(168, 85, 247, 0.12)', border: '#a855f7', glow: '0 0 12px rgba(168, 85, 247, 0.28)' }
+      };
+      const pal = paletaNeon[id] || paletaNeon['sp-f4-tab-clientes'];
+      const bgFinal = oscuro ? (activo ? pal.bgAct : pal.bgInact) : (activo ? '#2563eb' : '#e2e8f0');
+      const borderFinal = oscuro ? pal.border : (activo ? '#2563eb' : '#cbd5e1');
+      const txtFinal = oscuro ? (activo ? '#ffffff' : '#f1f5f9') : (activo ? '#ffffff' : '#0f172a');
+
+      b.style.setProperty('background', bgFinal, 'important');
+      b.style.setProperty('background-color', bgFinal, 'important');
+      b.style.setProperty('background-image', (!oscuro && activo) ? 'linear-gradient(135deg, #2563eb, #1d4ed8)' : 'none', 'important');
+      b.style.setProperty('border', (oscuro ? '1.5px solid ' : '1px solid ') + borderFinal, 'important');
+      b.style.setProperty('border-color', borderFinal, 'important');
+      b.style.setProperty('box-shadow', (oscuro && activo) ? pal.glow : 'none', 'important');
+      b.style.setProperty('color', txtFinal, 'important');
+      b.style.setProperty('opacity', '1', 'important');
+      b.style.setProperty('transition', 'none', 'important');
+
+      b.style.setProperty('-webkit-text-fill-color', txtFinal, 'important');
+      b.querySelectorAll('*').forEach(el => {
+        el.style.setProperty('-webkit-text-fill-color', txtFinal, 'important');
+        if (el.id === 'sp-badge-tab-consumos' || el.classList.contains('badge')) return;
+        el.style.setProperty('display', 'inline', 'important');
+        el.style.setProperty('color', txtFinal, 'important');
+        el.style.setProperty('opacity', '1', 'important');
+        el.style.setProperty('visibility', 'visible', 'important');
+        el.style.setProperty('transition', 'none', 'important');
+      });
+    });
+  }
+
+  function mostrarSubtabF4Real(sub) { window._spF4SubtabActual = sub;
+    const tabCli = document.getElementById('sp-f4-tab-clientes');
+    const tabProv = document.getElementById('sp-f4-tab-proveedores');
+    const tabCons = document.getElementById('sp-f4-tab-consumos');
+
+    // Detectar todos los contenedores posibles dentro de #tab-clientes
+    const secCons = document.getElementById('sp-f4-seccion-consumos') || document.getElementById('sp-f4-pane-consumos');
+    const secProv = document.getElementById('sp-f4-pane-proveedores') || document.getElementById('sp-f4-seccion-proveedores');
+    const secCli = document.getElementById('sp-f4-pane-clientes') || document.getElementById('sp-f4-seccion-clientes');
+
+    [tabCli, tabProv, tabCons].forEach(b => {
+      if (!b) return;
+      b.classList.remove('active', 'activo', 'is-active');
+      b.setAttribute('aria-selected', 'false');
+    });
+
+    if (secCli) { secCli.hidden = (sub !== 'clientes'); secCli.style.display = (sub === 'clientes') ? '' : 'none'; }
+    if (secProv) { secProv.hidden = (sub !== 'proveedores'); secProv.style.display = (sub === 'proveedores') ? '' : 'none'; }
+    if (secCons) { secCons.hidden = (sub !== 'consumos'); secCons.style.display = (sub === 'consumos') ? '' : 'none'; }
+
+    // Si secCli no tiene wrapper unico, ocultar/mostrar los hermanos directos de secProv y secCons dentro del contenedor padre
+    const refPane = secCons || secProv;
+    if (refPane && refPane.parentElement) {
+      Array.from(refPane.parentElement.children).forEach(ch => {
+        if (ch === secCons || ch === secProv) return;
+        if (ch.querySelector && (ch.querySelector('#sp-f4-tab-clientes') || ch.id === 'sp-f4-subtabs')) return;
+        ch.style.display = (sub === 'clientes') ? '' : 'none';
+      });
+    }
+
+    if (sub === 'clientes' && tabCli) {
+      tabCli.classList.add('active', 'activo');
+      tabCli.setAttribute('aria-selected', 'true');
+      if (typeof spRenderClientes === 'function') spRenderClientes();
+    } else if (sub === 'proveedores' && tabProv) {
+      tabProv.classList.add('active', 'activo');
+      tabProv.setAttribute('aria-selected', 'true');
+      if (typeof spF4RenderProveedores === 'function') spF4RenderProveedores();
+    } else if (sub === 'consumos' && tabCons) {
+      tabCons.classList.add('active', 'activo');
+      tabCons.setAttribute('aria-selected', 'true');
+      if (typeof window.spRenderConsumosCuentas === 'function') window.spRenderConsumosCuentas();
+      if (typeof window.spF4RenderConsumosUsuarios === 'function') window.spF4RenderConsumosUsuarios();
+    }
+    pintarTabsF4();
+  }
+
+      // Reforzar verde (#15803d) y rojo (#b91c1c) bien fuertes en Modo Claro dentro de Consumo de Usuarios
+    const paneCons = document.getElementById('sp-f4-pane-consumos');
+    if (paneCons) {
+      const oscuro = esOscuro();
+      paneCons.querySelectorAll('tbody tr').forEach(tr => {
+        const tds = tr.querySelectorAll('td');
+        if (tds.length < 7) return;
+        const parseMonto = (txt) => {
+          const limpio = String(txt || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
+          return Number(limpio) || 0;
+        };
+        const lim = parseMonto(tds[3].textContent);
+        const sal = parseMonto(tds[4].textContent);
+        const disp = parseMonto(tds[5].textContent);
+
+        if (lim > 0) {
+          tds[3].style.setProperty('color', oscuro ? '#4ade80' : '#15803d', 'important');
+          tds[3].style.setProperty('font-weight', '800', 'important');
+        }
+        if (sal > 0) {
+          tds[4].style.setProperty('color', oscuro ? '#f87171' : '#b91c1c', 'important');
+          tds[4].style.setProperty('font-weight', '800', 'important');
+        }
+        if (disp > 0) {
+          tds[5].style.setProperty('color', oscuro ? '#4ade80' : '#15803d', 'important');
+          tds[5].style.setProperty('font-weight', '800', 'important');
+        }
+      });
+    }
+  window.spF4CambiarSubtab = mostrarSubtabF4Real;
+
+  // Interceptar clics en las 3 subpestañas de F4 en fase capture
+  document.addEventListener('click', function (e) {
+    const btn = e.target && e.target.closest ? e.target.closest('#sp-f4-tab-clientes, #sp-f4-tab-proveedores, #sp-f4-tab-consumos') : null;
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (btn.id === 'sp-f4-tab-clientes') mostrarSubtabF4Real('clientes');
+      else if (btn.id === 'sp-f4-tab-proveedores') mostrarSubtabF4Real('proveedores');
+      else if (btn.id === 'sp-f4-tab-consumos') mostrarSubtabF4Real('consumos');
+      return;
+    }
+
+    // Interceptar clic en el boton Consumo propio de Ventas
+    const anyBtn = e.target && e.target.closest ? e.target.closest('button, [role="button"]') : null;
+    if (anyBtn && !anyBtn.closest('#sp-consumo-overlay')) {
+      const txt = (anyBtn.innerText || anyBtn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (txt.includes('consumo') && txt.includes('propio')) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (typeof window.spAbrirModalConsumoPropio === 'function') {
+          window.spAbrirModalConsumoPropio();
+        }
+      }
+    }
+  }, true);
+
+  document.addEventListener('click', function() { setTimeout(pintarTabsF4, 20); setTimeout(pintarTabsF4, 150); }, true);
+  setTimeout(pintarTabsF4, 150);
+})();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+;(function limpiarConsumosDePerdidasUnaVez() {
+  try {
+    const raw = localStorage.getItem('sp_perdidas_mercaderia_v1');
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        const filtrados = arr.filter(p => {
+          const mot = String((p && p.motivo) || '').trim().toLowerCase();
+          return !mot.startsWith('consumo propio');
+        });
+        if (filtrados.length !== arr.length) {
+          localStorage.setItem('sp_perdidas_mercaderia_v1', JSON.stringify(filtrados));
+          if (typeof spSet === 'function') spSet('sp_perdidas_mercaderia_v1', filtrados);
+          if (typeof spSyncProgramarSubida === 'function') spSyncProgramarSubida(20);
+          setTimeout(() => {
+            if (typeof spSyncGuardarRemoto === 'function' && typeof spSyncPayloadLocal === 'function') {
+              try { spSyncGuardarRemoto(spSyncPayloadLocal(), true); } catch (_) {}
+            }
+          }, 1500);
+        }
+      }
+    }
+  } catch (_) {}
+})();
+
+;(function bloquearConsumoPropioEnVistaPerdidas() {
+  const _origGetItem = localStorage.getItem.bind(localStorage);
+  localStorage.getItem = function(k) {
+    const res = _origGetItem(k);
+    if (k === 'sp_perdidas_mercaderia_v1' && res) {
+      try {
+        const arr = JSON.parse(res);
+        if (Array.isArray(arr)) {
+          const limpio = arr.filter(p => !String((p && p.motivo) || '').trim().toLowerCase().startsWith('consumo propio'));
+          if (limpio.length !== arr.length) {
+            localStorage.setItem('sp_perdidas_mercaderia_v1', JSON.stringify(limpio));
+            return JSON.stringify(limpio);
+          }
+        }
+      } catch (_) {}
+    }
+    return res;
+  };
+})();
+
+;(function expandirAnchoReporteMensual() {
+  if (document.getElementById('sp-style-expand-reporte-mensual')) return;
+  const st = document.createElement('style');
+  st.id = 'sp-style-expand-reporte-mensual';
+  // Quitar max-width inline o heredado en toda la cadena de contenedores de #tab-corte
+  function forzarAnchoTotalCorte() {
+    const res = document.getElementById('resultado-corte-mensual');
+    if (!res) return;
+    let el = res;
+    while (el && el.id !== 'tab-corte') {
+      el.style.setProperty('max-width', '100%', 'important');
+      el.style.setProperty('width', '100%', 'important');
+      el = el.parentElement;
+    }
+    const tabCorte = document.getElementById('tab-corte');
+    if (tabCorte) {
+      tabCorte.style.setProperty('max-width', '100%', 'important');
+      tabCorte.style.setProperty('width', '100%', 'important');
+    }
+  }
+  setTimeout(forzarAnchoTotalCorte, 300);
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('[data-tab="corte"], #tab-corte')) {
+      setTimeout(forzarAnchoTotalCorte, 50);
+    }
+  }, true);
+  st.textContent = `
+    #tab-corte .corte-wrap,
+    #tab-corte .corte-container,
+    #tab-corte > div,
+    #tab-corte details.monthly-report-details,
+    #tab-corte details.monthly-report-details > div,
+    #resultado-corte-mensual,
+    .monthly-report-details {
+      max-width: 100% !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    #tab-corte,
+    #tab-corte > *,
+    #tab-corte .panel,
+    #tab-corte .card,
+    #tab-corte section,
+    #tab-corte details.monthly-report-details {
+      max-width: 100% !important;
+      width: 100% !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-indicadores {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 10px !important;
+      width: 100% !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-indicadores > div {
+      padding: 9px 14px !important;
+      min-height: auto !important;
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 10px !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-indicadores > div > span {
+      margin: 0 !important;
+      line-height: 1.3 !important;
+      font-size: 12.5px !important;
+      font-weight: 700 !important;
+      letter-spacing: 0.02em !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-indicadores > div > span small {
+      font-size: 11.5px !important;
+      font-weight: 500 !important;
+      margin-top: 2px !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-indicadores > div > strong {
+      font-size: 27px !important;
+      font-weight: 800 !important;
+      margin: 0 !important;
+      white-space: nowrap !important;
+      text-align: right !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-detalle {
+      font-size: 13px !important;
+    }
+    /* Eliminar los huecos anchos en la fila de Gastos-Pérdidas-Inversión / Ganancia Neta Real */
+    #tab-corte details.monthly-report-details [style*="grid-template-columns"] {
+      gap: 10px !important;
+      width: 100% !important;
+    }
+    #tab-corte details.monthly-report-details .reporte-mensual-detalle {
+      margin: 8px 0 !important;
+      padding: 6px 12px !important;
+    }
+    #sp-evolucion-mensual-card {
+      padding: 10px 14px !important;
+      margin: 10px 0 !important;
+    }
+    #sp-evolucion-mensual-card > div:last-child {
+      height: 150px !important;
+    }
+  `;
+  document.head.appendChild(st);
+})();
+
+
+
+
+;(function instalarTablero2ColumnasReporteMensual() {
+  if (window.__spTablero2ColInstalado) return;
+  window.__spTablero2ColInstalado = true;
+
+  if (!document.getElementById('sp-style-tablero-2col')) {
+    const st = document.createElement('style');
+    st.id = 'sp-style-tablero-2col';
+    st.textContent = `
+      .sp-rep-2col-grid {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr) !important;
+        gap: 14px !important;
+        align-items: start !important;
+        width: 100% !important;
+        margin-top: 8px !important;
+      }
+      @media (max-width: 1200px) {
+        .sp-rep-2col-grid { grid-template-columns: 1fr !important; }
+      }
+      .sp-rep-col-izq, .sp-rep-col-der {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 10px !important;
+        min-width: 0 !important;
+      }
+      .sp-rep-grid-2 {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+      }
+      .sp-rep-grid-3 {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+      }
+      .sp-rep-col-izq .reporte-mensual-indicadores {
+        display: contents !important;
+      }
+
+            /* Ocultar el segundo titulo duplicado "REPORTE MENSUAL DE GANANCIAS" para ganar aire vertical */
+      #tab-corte details.monthly-report-details .section-header > div:first-child h2,
+      #tab-corte details.monthly-report-details .section-header > div:first-child h3,
+      #tab-corte details.monthly-report-details .section-header > div:first-child p,
+      #tab-corte details.monthly-report-details .section-header > div:first-child small {
+        display: none !important;
+      }
+      #tab-corte details.monthly-report-details .section-header {
+        justify-content: flex-end !important;
+        margin-bottom: 4px !important;
+        padding-bottom: 4px !important;
+      }
+                              /* Verde y Rojo bien fuertes y nítidos en Modo Claro para Clientes, Proveedores y Consumo de Usuarios */
+      html:not([class*="dark"]):not([class*="oscuro"]):not([data-theme="dark"]) #tab-clientes td[style*="var(--success)"]:not(.saldo-cero),
+      html:not([class*="dark"]):not([class*="oscuro"]):not([data-theme="dark"]) #tab-clientes td[style*="var(--success)"]:not(.saldo-cero) * {
+        color: #15803d !important;
+        font-weight: 800 !important;
+      }
+      html:not([class*="dark"]):not([class*="oscuro"]):not([data-theme="dark"]) #tab-clientes td[style*="var(--danger)"],
+      html:not([class*="dark"]):not([class*="oscuro"]):not([data-theme="dark"]) #tab-clientes td[style*="var(--danger)"] *,
+      html:not([class*="dark"]):not([class*="oscuro"]):not([data-theme="dark"]) #tab-clientes td.saldo-deudor {
+        color: #b91c1c !important;
+        font-weight: 800 !important;
+      }
+      /* Tarjetas Columna Izquierda - Calco exacto de colores de la imagen */
+      .sp-rep-col-izq .sp-kpi-card {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        align-items: flex-start !important;
+        padding: 12px 15px !important;
+        border-radius: 10px !important;
+        border: 1px solid #dde6ef !important;
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        min-height: 78px !important;
+        box-sizing: border-box !important;
+      }
+      .sp-rep-col-izq .sp-kpi-card > span,
+      .sp-rep-col-izq .sp-kpi-card span {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.03em !important;
+        color: #334155 !important;
+        opacity: 1 !important;
+        text-transform: uppercase !important;
+      }
+      .sp-rep-col-izq .sp-kpi-card > strong {
+        font-size: 27px !important;
+        font-weight: 800 !important;
+        margin-top: 4px !important;
+        display: block !important;
+        line-height: 1.15 !important;
+      }
+      .sp-rep-col-izq .sp-kpi-card small {
+        font-size: 11px !important;
+        font-weight: 600 !important;
+        color: #475569 !important;
+        opacity: 1 !important;
+        text-transform: none !important;
+        margin-top: 2px !important;
+      }
+
+            /* Tamaños amplios e idénticos a la segunda imagen */
+      #tab-corte details.monthly-report-details .reporte-mensual-detalle,
+      #tab-corte details.monthly-report-details .reporte-mensual-detalle span {
+        font-size: 13.5px !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payments-head span {
+        font-size: 12px !important;
+        font-weight: 800 !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-name,
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-cell {
+        font-size: 13.5px !important;
+      }
+      .sp-rep-col-der #sp-evolucion-titulo {
+        font-size: 13px !important;
+      }
+      .sp-rep-col-izq .sp-kpi-card {
+        padding: 13px 16px !important;
+        min-height: 84px !important;
+      }
+      /* Colores especificos por tarjeta */
+      .sp-card-ventas { background: #f4f8fb !important; border-color: #dce7f2 !important; }
+      .sp-card-ventas > strong { color: #16657a !important; }
+
+      .sp-card-costo { background: #f4f8fb !important; border-color: #dce7f2 !important; }
+      .sp-card-costo > strong { color: #16657a !important; }
+
+      .sp-card-bruta { background: #f2fbf7 !important; border-color: #cdeee0 !important; }
+      .sp-card-bruta > strong { color: #15805d !important; }
+
+      .sp-card-neta { background: #e8f7f1 !important; border-color: #bce6d5 !important; position: relative !important; }
+      .sp-card-neta > strong { color: #0f7655 !important; }
+      .sp-card-neta button { align-self: flex-end !important; margin-top: 4px !important; }
+
+      .sp-card-gastos { background: #ffffff !important; border-color: #e2e8f0 !important; }
+      .sp-card-gastos > strong { color: #dc2626 !important; }
+
+      .sp-card-perdidas { background: #fffbf2 !important; border-color: #f3e4c3 !important; }
+      .sp-card-perdidas > strong { color: #b45309 !important; }
+
+      .sp-card-faltantes { background: #ffffff !important; border-color: #e2e8f0 !important; }
+      .sp-card-faltantes > strong { color: #16657a !important; }
+
+      .sp-card-sobrantes { background: #ffffff !important; border-color: #e2e8f0 !important; }
+      .sp-card-sobrantes > strong { color: #16657a !important; }
+
+      .sp-card-arqueo { background: #fff8f8 !important; border-color: #f3d4d4 !important; }
+      .sp-card-arqueo > strong { color: #dc2626 !important; }
+
+      .sp-card-clientes { background: #ffffff !important; border-color: #dbeafe !important; border-left: 1px solid #dbeafe !important; }
+      .sp-card-clientes > strong { color: #1d4ed8 !important; }
+
+      .sp-card-proveedores { background: #ffffff !important; border-color: #fde68a !important; border-left: 1px solid #fde68a !important; }
+      .sp-card-proveedores > strong { color: #b45309 !important; }
+
+      .sp-card-consumo { background: #ffffff !important; border-color: #d1fae5 !important; border-left: 1px solid #d1fae5 !important; }
+      .sp-card-consumo > strong { color: #047857 !important; }
+
+      /* Modo Oscuro adaptado con la misma armonia */
+      html[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card,
+      body[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card,
+      html.dark .sp-rep-col-izq .sp-kpi-card,
+      body.dark .sp-rep-col-izq .sp-kpi-card,
+      body.dark-mode .sp-rep-col-izq .sp-kpi-card {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+      }
+      html[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card > span,
+      body[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card > span,
+      html.dark .sp-rep-col-izq .sp-kpi-card > span,
+      body.dark .sp-rep-col-izq .sp-kpi-card > span,
+      body.dark-mode .sp-rep-col-izq .sp-kpi-card > span {
+        color: #cbd5e1 !important;
+      }
+      html[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card small,
+      body[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card small,
+      html.dark .sp-rep-col-izq .sp-kpi-card small,
+      body.dark .sp-rep-col-izq .sp-kpi-card small,
+      body.dark-mode .sp-rep-col-izq .sp-kpi-card small {
+        color: #94a3b8 !important;
+      }
+
+            /* MODO OSCURO UNIVERSAL (detecta dark, dark-mode, modo-oscuro, tema-oscuro, data-theme="dark") */
+      html[class*="dark"] .sp-rep-col-izq .sp-kpi-card,
+      body[class*="dark"] .sp-rep-col-izq .sp-kpi-card,
+      html[class*="oscuro"] .sp-rep-col-izq .sp-kpi-card,
+      body[class*="oscuro"] .sp-rep-col-izq .sp-kpi-card,
+      html[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card,
+      body[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+      }
+      html[class*="dark"] .sp-rep-col-izq .sp-kpi-card > span,
+      body[class*="dark"] .sp-rep-col-izq .sp-kpi-card > span,
+      html[class*="oscuro"] .sp-rep-col-izq .sp-kpi-card > span,
+      body[class*="oscuro"] .sp-rep-col-izq .sp-kpi-card > span,
+      html[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card > span,
+      body[data-theme="dark"] .sp-rep-col-izq .sp-kpi-card > span,
+      html[class*="dark"] #tab-corte details.monthly-report-details .sp-rep-desglose-titulo,
+      body[class*="dark"] #tab-corte details.monthly-report-details .sp-rep-desglose-titulo,
+      html[class*="oscuro"] #tab-corte details.monthly-report-details .sp-rep-desglose-titulo,
+      body[class*="oscuro"] #tab-corte details.monthly-report-details .sp-rep-desglose-titulo,
+      html[class*="dark"] #tab-corte details.monthly-report-details .sp-mpg-payments-head span,
+      body[class*="dark"] #tab-corte details.monthly-report-details .sp-mpg-payments-head span,
+      html[class*="oscuro"] #tab-corte details.monthly-report-details .sp-mpg-payments-head span,
+      body[class*="oscuro"] #tab-corte details.monthly-report-details .sp-mpg-payments-head span,
+      html[class*="dark"] #tab-corte details.monthly-report-details #sp-evolucion-titulo,
+      body[class*="dark"] #tab-corte details.monthly-report-details #sp-evolucion-titulo,
+      html[class*="oscuro"] #tab-corte details.monthly-report-details #sp-evolucion-titulo,
+      body[class*="oscuro"] #tab-corte details.monthly-report-details #sp-evolucion-titulo {
+        color: #e2e8f0 !important;
+      }
+      html[class*="dark"] .sp-rep-col-izq .sp-kpi-card small,
+      body[class*="dark"] .sp-rep-col-izq .sp-kpi-card small,
+      html[class*="oscuro"] .sp-rep-col-izq .sp-kpi-card small,
+      body[class*="oscuro"] .sp-rep-col-izq .sp-kpi-card small,
+      html[class*="dark"] #tab-corte details.monthly-report-details .reporte-mensual-detalle,
+      body[class*="dark"] #tab-corte details.monthly-report-details .reporte-mensual-detalle,
+      html[class*="oscuro"] #tab-corte details.monthly-report-details .reporte-mensual-detalle,
+      body[class*="oscuro"] #tab-corte details.monthly-report-details .reporte-mensual-detalle {
+        color: #94a3b8 !important;
+      }
+      /* Recuadro Desglose por Cajero oscuro y textos bien visibles */
+      html[class*="dark"] .sp-rep-desglose-box,
+      body[class*="dark"] .sp-rep-desglose-box,
+      html[class*="oscuro"] .sp-rep-desglose-box,
+      body[class*="oscuro"] .sp-rep-desglose-box,
+      html[data-theme="dark"] .sp-rep-desglose-box,
+      body[data-theme="dark"] .sp-rep-desglose-box {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+      }
+      html[class*="dark"] .sp-rep-desglose-box th,
+      body[class*="dark"] .sp-rep-desglose-box th,
+      html[class*="oscuro"] .sp-rep-desglose-box th,
+      body[class*="oscuro"] .sp-rep-desglose-box th {
+        color: #cbd5e1 !important;
+      }
+      html[class*="dark"] .sp-rep-desglose-box td,
+      body[class*="dark"] .sp-rep-desglose-box td,
+      html[class*="oscuro"] .sp-rep-desglose-box td,
+      body[class*="oscuro"] .sp-rep-desglose-box td {
+        color: #f8fafc !important;
+      }
+      /* Verdes brillantes legibles sobre fondo oscuro en ambas tablas */
+      html[class*="dark"] .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      body[class*="dark"] .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      html[class*="oscuro"] .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      body[class*="oscuro"] .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      html[class*="dark"] .sp-rep-desglose-box td:nth-child(6),
+      body[class*="dark"] .sp-rep-desglose-box td:nth-child(6),
+      html[class*="oscuro"] .sp-rep-desglose-box td:nth-child(6),
+      body[class*="oscuro"] .sp-rep-desglose-box td:nth-child(6) {
+        color: #34d399 !important;
+        font-weight: 800 !important;
+      }
+      html[class*="dark"] .sp-rep-desglose-box td:nth-child(9),
+      body[class*="dark"] .sp-rep-desglose-box td:nth-child(9),
+      html[class*="oscuro"] .sp-rep-desglose-box td:nth-child(9),
+      body[class*="oscuro"] .sp-rep-desglose-box td:nth-child(9) {
+        color: #f87171 !important;
+      }
+      /* Columna Derecha: Medio de Pago limpio (solo donut + tabla, igual que la imagen) */
+      .sp-rep-col-der #sp-mpg-integrado {
+        margin: 0 !important;
+        width: 100% !important;
+        display: grid !important;
+        grid-template-columns: 118px minmax(0, 1fr) !important;
+        gap: 14px !important;
+        align-items: center !important;
+        padding: 12px 16px !important;
+        border-radius: 10px !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-pie-wrap {
+        width: 118px !important;
+        height: 118px !important;
+        min-width: 118px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado #sp-mpg-integrado-canvas {
+        width: 118px !important;
+        height: 118px !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payments {
+        width: 100% !important;
+        min-width: 0 !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payments-head,
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-row {
+        display: grid !important;
+        grid-template-columns: minmax(110px, 1.25fr) 56px 48px minmax(98px, 1fr) minmax(98px, 1fr) !important;
+        gap: 6px !important;
+        align-items: center !important;
+        padding: 5px 2px !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payments-head span {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        color: #475569 !important;
+        text-align: right !important;
+        white-space: nowrap !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payments-head span:first-child {
+        text-align: left !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-cell {
+        font-size: 12.5px !important;
+        white-space: nowrap !important;
+        text-align: right !important;
+      }
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-name {
+        font-size: 12.5px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+      }
+            .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit {
+        color: #0f7655 !important;
+        font-weight: 800 !important;
+      }
+      html[data-theme="dark"] .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      body[data-theme="dark"] .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      html.dark .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit,
+      body.dark .sp-rep-col-der #sp-mpg-integrado .sp-mpg-payment-profit {
+        color: #34d399 !important;
+      }
+      /* Ocultar las 2 tarjetas ganadoras para que luzca exactamente igual a la imagen aprobada */
+      .sp-rep-col-der #sp-mpg-integrado .sp-mpg-winner-stack {
+        display: none !important;
+      }
+
+      /* Evolucion Mensual */
+      .sp-rep-col-der #sp-evolucion-mensual-card {
+        margin: 0 !important;
+        padding: 12px 16px !important;
+        border-radius: 10px !important;
+      }
+      .sp-rep-col-der #sp-evolucion-mensual-card > div:last-child {
+        height: 138px !important;
+      }
+
+      /* Desglose por Cajero con todas sus columnas visibles sin recortar */
+      .sp-rep-desglose-box {
+        border: 1px solid #dde6ef !important;
+        border-radius: 10px !important;
+        padding: 10px 12px !important;
+        background: #ffffff !important;
+      }
+      html[data-theme="dark"] .sp-rep-desglose-box,
+      body[data-theme="dark"] .sp-rep-desglose-box,
+      html.dark .sp-rep-desglose-box,
+      body.dark .sp-rep-desglose-box {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+      }
+      .sp-rep-desglose-titulo {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.04em !important;
+        color: #475569 !important;
+        margin-bottom: 6px !important;
+        text-transform: uppercase !important;
+      }
+      .sp-rep-desglose-box .table-container {
+        overflow-x: auto !important;
+        margin: 0 !important;
+      }
+      .sp-rep-desglose-box {
+        padding: 8px 10px !important;
+      }
+      .sp-rep-desglose-box .reporte-mensual-tabla,
+      .sp-rep-desglose-box .table-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .sp-rep-desglose-box table {
+        width: 100% !important;
+        min-width: 0 !important;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+      }
+      .sp-rep-desglose-box table {
+        width: 100% !important;
+        table-layout: auto !important;
+      }
+      .sp-rep-desglose-box th:nth-child(1), .sp-rep-desglose-box td:nth-child(1) { text-align: left !important; }
+      .sp-rep-desglose-box th:nth-child(2), .sp-rep-desglose-box td:nth-child(2),
+      .sp-rep-desglose-box th:nth-child(3), .sp-rep-desglose-box td:nth-child(3) { text-align: center !important; }
+      .sp-rep-desglose-box th:nth-child(n+4), .sp-rep-desglose-box td:nth-child(n+4) { text-align: right !important; }
+      .sp-rep-desglose-box th {
+        font-size: 8.3px !important;
+        font-weight: 800 !important;
+        color: #475569 !important;
+        letter-spacing: -0.02em !important;
+        padding: 4px 3px !important;
+        white-space: nowrap !important;
+      }
+      .sp-rep-desglose-box td {
+        font-size: 10px !important;
+        letter-spacing: -0.02em !important;
+        padding: 4px 3px !important;
+        white-space: nowrap !important;
+      }
+      /* Color verde esmeralda en la columna 6 (GANANCIA BRUTA) igual que la segunda imagen */
+      .sp-rep-desglose-box td:nth-child(6),
+      .sp-rep-desglose-box td.ganancia-mensual {
+        color: #0f7655 !important;
+        font-weight: 700 !important;
+      }
+      html[data-theme="dark"] .sp-rep-desglose-box td:nth-child(6),
+      body[data-theme="dark"] .sp-rep-desglose-box td:nth-child(6),
+      html.dark .sp-rep-desglose-box td:nth-child(6),
+      body.dark .sp-rep-desglose-box td:nth-child(6) {
+        color: #34d399 !important;
+      }
+      /* Color rojo en BALANCE ARQUEO negativo (columna 9) */
+      .sp-rep-desglose-box td:nth-child(9).negativo,
+      .sp-rep-desglose-box td.negativo,
+      .sp-rep-desglose-box td.arqueo-negativo {
+        color: #dc2626 !important;
+        font-weight: 700 !important;
+      }
+      .sp-rep-desglose-box td:nth-child(9).positivo,
+      .sp-rep-desglose-box td.positivo,
+      .sp-rep-desglose-box td.arqueo-positivo {
+        color: #0f7655 !important;
+        font-weight: 700 !important;
+      }
+      /* Ocultar el texto legal largo de abajo para que toda la vista entre limpia como en la imagen */
+      .sp-rep-col-der .reporte-mensual-aviso {
+        display: none !important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function reorganizarVista2Columnas() {
+    const res = document.getElementById('resultado-corte-mensual');
+    const mpg = document.getElementById('sp-mpg-integrado');
+    if (!res || !mpg) return;
+    if (res.querySelector('.reporte-mensual-vacio')) return;
+    if (res.dataset.spLayout2Col === '1') return;
+
+        // Dejar visible el primer titulo grande principal y ocultar solo el segundo repetido
+    const detailsRep = res.closest('details.monthly-report-details');
+    if (detailsRep) {
+      const titulos = [];
+      detailsRep.querySelectorAll('h1, h2, h3, h4, p, div, span').forEach(el => {
+        if (el.children.length === 0) {
+          const txt = (el.textContent || '').trim().toUpperCase();
+          if (txt === 'REPORTE MENSUAL DE GANANCIAS') titulos.push(el);
+          if (txt.startsWith('ACUMULADO DE LOS TURNOS CERRADOS')) {
+            el.style.setProperty('display', 'none', 'important');
+          }
+        }
+      });
+      titulos.forEach((el, idx) => {
+        if (idx === 0) {
+          el.style.removeProperty('display');
+        } else {
+          el.style.setProperty('display', 'none', 'important');
+        }
+      });
+    }
+    const filasInd = res.querySelectorAll(':scope > .reporte-mensual-indicadores');
+    if (filasInd.length < 3) return;
+
+    const cardsVentas = [...filasInd[0].children];
+    const cardsArqueo = [...filasInd[1].children];
+    const cardsCuentas = [...filasInd[2].children];
+    const detalleLinea = res.querySelector(':scope > .reporte-mensual-detalle');
+    const evoCard = res.querySelector('#sp-evolucion-mensual-card');
+    const tablaCajeros = res.querySelector(':scope > .reporte-mensual-tabla');
+    const avisoSmall = res.querySelector(':scope > .reporte-mensual-aviso');
+
+    // Buscar el bloque de Gastos / Perdidas / Ganancia Neta Real inyectado por spRenderResumenGastosEnReporteMensual
+    let bloqueGastos = null;
+    for (const ch of [...res.children]) {
+      if (ch !== filasInd[0] && ch !== filasInd[1] && ch !== filasInd[2] && ch !== detalleLinea && ch !== evoCard && ch !== tablaCajeros && ch !== avisoSmall && ch.querySelector && ch.querySelector('button')) {
+        bloqueGastos = ch;
+        break;
+      }
+    }
+
+    const cardsGastos = bloqueGastos ? [...bloqueGastos.children] : [];
+    const cardGastos = cardsGastos[0] || null;
+    const cardPerdidas = cardsGastos[1] || null;
+    const cardNetaReal = cardsGastos[2] || null;
+
+    // Armar el contenedor principal de 2 columnas
+    const grid2Col = document.createElement('div');
+    grid2Col.className = 'sp-rep-2col-grid';
+
+    const colIzq = document.createElement('div');
+    colIzq.className = 'sp-rep-col-izq';
+
+    const colDer = document.createElement('div');
+    colDer.className = 'sp-rep-col-der';
+
+    // Fila 1 Izq: Ventas Netas + Costo de Mercadería
+    const f1 = document.createElement('div');
+    f1.className = 'sp-rep-grid-2';
+    if (cardsVentas[0]) { cardsVentas[0].classList.add('sp-kpi-card', 'sp-card-ventas'); f1.appendChild(cardsVentas[0]); }
+    if (cardsVentas[1]) { cardsVentas[1].classList.add('sp-kpi-card', 'sp-card-costo'); f1.appendChild(cardsVentas[1]); }
+
+    // Fila 2 Izq: Ganancia Bruta + Ganancia Neta Real
+    const f2 = document.createElement('div');
+    f2.className = 'sp-rep-grid-2';
+    if (cardsVentas[2]) {
+      cardsVentas[2].classList.add('sp-kpi-card', 'sp-card-bruta');
+      f2.appendChild(cardsVentas[2]);
+    }
+    if (cardNetaReal) {
+      cardNetaReal.classList.add('sp-kpi-card', 'sp-card-neta');
+      cardNetaReal.style.width = '100%';
+      f2.appendChild(cardNetaReal);
+    }
+
+    // Fila 3 Izq: Gastos del Período + Pérdidas de Mercadería
+    const f3 = document.createElement('div');
+    f3.className = 'sp-rep-grid-2';
+    if (cardGastos) { cardGastos.classList.add('sp-kpi-card', 'sp-card-gastos'); cardGastos.style.width = '100%'; f3.appendChild(cardGastos); }
+    if (cardPerdidas) { cardPerdidas.classList.add('sp-kpi-card', 'sp-card-perdidas'); cardPerdidas.style.width = '100%'; f3.appendChild(cardPerdidas); }
+
+    // Fila 4 Izq: Faltantes + Sobrantes + Balance de Arqueo
+    const f4 = document.createElement('div');
+    f4.className = 'sp-rep-grid-3';
+    if (cardsArqueo[0]) { cardsArqueo[0].classList.add('sp-kpi-card', 'sp-card-faltantes'); f4.appendChild(cardsArqueo[0]); }
+    if (cardsArqueo[1]) { cardsArqueo[1].classList.add('sp-kpi-card', 'sp-card-sobrantes'); f4.appendChild(cardsArqueo[1]); }
+    if (cardsArqueo[2]) { cardsArqueo[2].classList.add('sp-kpi-card', 'sp-card-arqueo'); f4.appendChild(cardsArqueo[2]); }
+
+    // Fila 5 Izq: Clientes + Proveedores + Consumo de Usuarios
+    const f5 = document.createElement('div');
+    f5.className = 'sp-rep-grid-3';
+    if (cardsCuentas[0]) { cardsCuentas[0].classList.add('sp-kpi-card', 'sp-card-clientes'); f5.appendChild(cardsCuentas[0]); }
+    if (cardsCuentas[1]) { cardsCuentas[1].classList.add('sp-kpi-card', 'sp-card-proveedores'); f5.appendChild(cardsCuentas[1]); }
+    if (cardsCuentas[2]) { cardsCuentas[2].classList.add('sp-kpi-card', 'sp-card-consumo'); f5.appendChild(cardsCuentas[2]); }
+
+    colIzq.appendChild(f1);
+    colIzq.appendChild(f2);
+    if (f3.children.length) colIzq.appendChild(f3);
+    colIzq.appendChild(f4);
+    colIzq.appendChild(f5);
+    if (detalleLinea) {
+      detalleLinea.style.margin = '2px 0 0';
+      colIzq.appendChild(detalleLinea);
+    }
+
+    // Columna Derecha: Medios de Pago + Evolución Mensual + Desglose por Cajero
+    colDer.appendChild(mpg);
+    if (evoCard) colDer.appendChild(evoCard);
+    if (tablaCajeros) {
+      const boxTabla = document.createElement('div');
+      boxTabla.className = 'sp-rep-desglose-box';
+      boxTabla.innerHTML = '<div class="sp-rep-desglose-titulo">DESGLOSE POR CAJERO</div>';
+      tablaCajeros.style.setProperty('width', '100%', 'important');
+      tablaCajeros.style.setProperty('min-width', '0', 'important');
+      tablaCajeros.style.setProperty('overflow-x', 'auto', 'important');
+      const tbl = tablaCajeros.querySelector('table');
+      if (tbl) {
+        tbl.style.setProperty('width', '100%', 'important');
+        tbl.style.setProperty('min-width', '0', 'important');
+        tbl.querySelectorAll('th').forEach((th, idx) => {
+          th.style.setProperty('font-size', '9.5px', 'important');
+          th.style.setProperty('padding', '4px 2px', 'important');
+          th.style.setProperty('letter-spacing', '-0.03em', 'important');
+          if (idx === 5) th.textContent = 'GANANCIA';
+          if (idx === 8) th.textContent = 'BALANCE';
+        });
+        tbl.querySelectorAll('tbody tr').forEach(tr => {
+          const tds = tr.querySelectorAll('td');
+          tds.forEach(td => {
+            td.style.setProperty('font-size', '11.5px', 'important');
+            td.style.setProperty('padding', '4px 2px', 'important');
+            td.style.setProperty('letter-spacing', '-0.02em', 'important');
+          });
+          const esOsc = /dark|oscuro/i.test((document.documentElement.className + ' ' + document.body.className + ' ' + (document.documentElement.dataset.theme || '') + ' ' + (document.body.dataset.theme || '')));
+          if (tds[5]) {
+            tds[5].style.setProperty('color', esOsc ? '#34d399' : '#0f7655', 'important');
+            tds[5].style.setProperty('font-weight', '800', 'important');
+          }
+          if (tds[6]) {
+            const valFalt = parseFloat(String(tds[6].textContent || '').replace(/[^\d,-]/g, '').replace(',', '.')) || 0;
+            if (valFalt > 0.009) {
+              tds[6].style.setProperty('color', esOsc ? '#38bdf8' : '#16657a', 'important');
+              tds[6].style.setProperty('font-weight', '800', 'important');
+            }
+          }
+          if (tds[8]) {
+            const val = parseFloat(String(tds[8].textContent || '').replace(/[^\d,-]/g, '').replace(',', '.')) || 0;
+            if (val < -0.009) {
+              tds[8].style.setProperty('color', '#dc2626', 'important');
+              tds[8].style.setProperty('font-weight', '800', 'important');
+            } else if (val > 0.009) {
+              tds[8].style.setProperty('color', '#0f7655', 'important');
+              tds[8].style.setProperty('font-weight', '800', 'important');
+            }
+          }
+        });
+      }
+      boxTabla.appendChild(tablaCajeros);
+      colDer.appendChild(boxTabla);
+    }
+    if (avisoSmall) colDer.appendChild(avisoSmall);
+
+    grid2Col.appendChild(colIzq);
+    grid2Col.appendChild(colDer);
+
+    // Limpiar contenedores viejos vacíos
+    filasInd.forEach(el => el.remove());
+    if (bloqueGastos) bloqueGastos.remove();
+
+    res.appendChild(grid2Col);
+    res.dataset.spLayout2Col = '1';
+
+    // Redibujar canvas de evolución mensual al nuevo ancho de la columna derecha
+    const inputMes = document.getElementById('filtro-mes-corte');
+    const selCajero = document.getElementById('filtro-cajero-rentabilidad');
+    if (typeof spRenderGraficoEvolucionAnual === 'function' && inputMes) {
+      requestAnimationFrame(() => spRenderGraficoEvolucionAnual(inputMes.value.slice(0, 4), selCajero?.value || '__TODOS__'));
+    }
+  }
+
+  // Ejecutar reorganizacion de forma sincronica (0ms) antes de que el navegador pinte el cuadro
+  let _reorganizandoAhora = false;
+  function reorganizarSinParpadeo() {
+    if (_reorganizandoAhora) return;
+    _reorganizandoAhora = true;
+    try {
+      reorganizarVista2Columnas();
+    } finally {
+      _reorganizandoAhora = false;
+    }
+  }
+
+  const _origCorte = window.spRenderCorteMensual;
+  if (typeof _origCorte === 'function') {
+    window.spRenderCorteMensual = function() {
+      const res = document.getElementById('resultado-corte-mensual');
+      const mpg = document.getElementById('sp-mpg-integrado');
+      if (res) {
+        delete res.dataset.spLayout2Col;
+        if (mpg && mpg.parentElement !== res.parentElement) {
+          res.parentElement.insertBefore(mpg, res);
+        }
+      }
+      const ret = _origCorte.apply(this, arguments);
+      if (typeof window.spRenderResumenGastosEnReporteMensual === 'function') {
+        try { window.spRenderResumenGastosEnReporteMensual(); } catch (_) {}
+      }
+      reorganizarSinParpadeo();
+      return ret;
+    };
+  }
+
+  const _origGastosRep = window.spRenderResumenGastosEnReporteMensual;
+  if (typeof _origGastosRep === 'function') {
+    window.spRenderResumenGastosEnReporteMensual = function() {
+      const ret = _origGastosRep.apply(this, arguments);
+      reorganizarSinParpadeo();
+      return ret;
+    };
+  }
+
+  // Observador sincronico por si otro proceso actualiza el reporte
+  const _obsTarget = document.getElementById('resultado-corte-mensual');
+  if (_obsTarget && typeof MutationObserver === 'function') {
+    const obs = new MutationObserver(() => {
+      if (!_reorganizandoAhora && _obsTarget.dataset.spLayout2Col !== '1') {
+        reorganizarSinParpadeo();
+      }
+    });
+    obs.observe(_obsTarget, { childList: true });
+  }
+
+  reorganizarSinParpadeo();
+})();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* === SP-WEB-BLOGGER-CSS === */
+(function() {
+  var id = 'sp-web-blogger-style';
+  var st = document.getElementById(id);
+  if (!st) {
+    st = document.createElement('style');
+    st.id = id;
+    document.head.appendChild(st);
+  }
+  st.textContent = [
+    'html body #panel-agregar-producto .sp-workspace-grid { display: grid !important; grid-template-columns: 0.9fr 1.45fr 0.95fr !important; gap: 18px !important; align-items: start !important; }',
+    '@media (max-width: 992px) { html body #panel-agregar-producto .sp-workspace-grid { grid-template-columns: 1fr !important; } }',
+    'html body #panel-agregar-producto .sp-pricing-row { display: grid !important; grid-template-columns: 1.35fr 115px 1.35fr !important; gap: 10px !important; align-items: stretch !important; }',
+    'html body #panel-agregar-producto .sp-pricing-row input { width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; padding-left: 10px !important; padding-right: 10px !important; font-size: 1.45rem !important; font-weight: 700 !important; }',
+    'html body #panel-agregar-producto .sp-pricing-row input[type="number"]::-webkit-inner-spin-button, html body #panel-agregar-producto .sp-pricing-row input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none !important; margin: 0 !important; }',
+    'html body #panel-agregar-producto #sp-prod-foto-box.sp-photo-box { position: relative !important; flex: 0 0 145px !important; width: 145px !important; min-width: 145px !important; max-width: 145px !important; height: 155px !important; min-height: 155px !important; max-height: 155px !important; padding: 0 !important; border-radius: 10px !important; overflow: hidden !important; }',
+    'html body #panel-agregar-producto #sp-prod-foto-box #sp-prod-foto-preview { width: 100% !important; height: 100% !important; object-fit: cover !important; margin: 0 !important; }',
+    'html body #panel-agregar-producto #sp-prod-foto-box .sp-photo-actions { position: absolute !important; bottom: 0 !important; left: 0 !important; right: 0 !important; display: flex !important; justify-content: center !important; gap: 5px !important; padding: 10px 4px 6px 4px !important; background: linear-gradient(to top, rgba(13, 18, 28, 0.92), rgba(13, 18, 28, 0)) !important; z-index: 2 !important; }',
+    'html body #panel-agregar-producto #sp-prod-foto-box .sp-photo-actions .sp-btn-glass { padding: 3px 8px !important; font-size: 11px !important; border-radius: 6px !important; }'
+  ].join('\n');
+})();
+/* === FIN SP-WEB-BLOGGER-CSS === */

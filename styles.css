@@ -202,7 +202,7 @@
       max-width: calc(100vw - 32px) !important;
       height: 514.38px !important;
       max-height: calc(100dvh - 24px) !important;
-      left: 20px;
+      left: 8px;
       top: 10px;
       transform: translate(-25px, -37px);
       background: rgba(19, 33, 52, 0.98) !important;
@@ -23801,3 +23801,718 @@ html body:not(.sp-es-movil) #modal-cobro .cobro-modal {
   max-height: 94vh !important; min-height: 620px !important; height: auto !important;
   overflow-y: auto !important;
 }
+/* Modo oscuro para modales de Proveedores y Clientes (.sp-f4-dialog) */
+body.dark-mode .sp-f4-dialog {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.75) !important;
+}
+body.dark-mode .sp-f4-dialog h3 {
+  color: #f8fafc !important;
+}
+body.dark-mode .sp-f4-dialog p {
+  color: #cbd5e1 !important;
+}
+body.dark-mode .sp-f4-dialog p strong[style*="c2410c"] {
+  color: #fb923c !important;
+}
+body.dark-mode .sp-f4-dialog label {
+  color: #e2e8f0 !important;
+}
+body.dark-mode .sp-f4-dialog input,
+body.dark-mode .sp-f4-dialog select {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+body.dark-mode .sp-f4-detalle-tabla th {
+  background: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+body.dark-mode .sp-f4-detalle-tabla td {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+body.dark-mode .sp-f4-detalle-tabla tbody tr:hover td {
+  background: #1e293b !important;
+}
+body.dark-mode .sp-f4-pago-lista {
+  background: #1e293b !important;
+  color: #cbd5e1 !important;
+  border: 1px solid #334155 !important;
+}
+body.dark-mode .sp-f4-cancel {
+  background: #334155 !important;
+  color: #f1f5f9 !important;
+}
+body.dark-mode .sp-f4-cancel:hover {
+  background: #475569 !important;
+}
+body.dark-mode #tab-clientes .sp-f4-prov-total {
+  background: #1e293b !important;
+  border-color: #b45309 !important;
+}
+body.dark-mode #tab-clientes .sp-f4-prov-total span {
+  color: #fcd34d !important;
+}
+body.dark-mode #tab-clientes .sp-f4-prov-total strong {
+  color: #fb923c !important;
+}
+body.dark-mode #tab-clientes .sp-f4-btn-cuenta {
+  background: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Modo oscuro para diálogo de pago y sugerencias en Compra a Proveedores (.sp-cp-*) */
+body.dark-mode .sp-cp-pago-dialog {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #334155 !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75) !important;
+}
+body.dark-mode .sp-cp-pago-dialog h3 {
+  color: #f8fafc !important;
+}
+body.dark-mode .sp-cp-pago-dialog p {
+  color: #cbd5e1 !important;
+}
+body.dark-mode .sp-cp-pago-dialog label {
+  color: #e2e8f0 !important;
+}
+body.dark-mode .sp-cp-pago-dialog input,
+body.dark-mode .sp-cp-pago-dialog select {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+body.dark-mode .sp-cp-btn.sec {
+  background: #334155 !important;
+  color: #f1f5f9 !important;
+}
+body.dark-mode .sp-cp-btn.sec:hover {
+  background: #475569 !important;
+}
+body.dark-mode .sp-cp-sugerencias {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #475569 !important;
+}
+body.dark-mode .sp-cp-sugerencias button {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-bottom-color: #334155 !important;
+}
+body.dark-mode .sp-cp-sugerencias button:hover {
+  background: #1e293b !important;
+}
+
+/* Modo oscuro para desplegable de Proveedores en Compra a Proveedores (.sp-cp-proveedores-dropdown) */
+body.dark-mode .sp-cp-proveedores-dropdown,
+body.dark-mode #sp-cp-proveedores-dropdown {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #475569 !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7) !important;
+}
+body.dark-mode .sp-cp-proveedores-dropdown button,
+body.dark-mode .sp-cp-proveedores-dropdown [role="option"],
+body.dark-mode .sp-cp-proveedores-dropdown > div {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-bottom-color: #334155 !important;
+}
+body.dark-mode .sp-cp-proveedores-dropdown button:hover,
+body.dark-mode .sp-cp-proveedores-dropdown [role="option"]:hover,
+body.dark-mode .sp-cp-proveedores-dropdown button.activo,
+body.dark-mode .sp-cp-proveedores-dropdown [role="option"].activo,
+body.dark-mode .sp-cp-proveedores-dropdown > div:hover {
+  background: #1e293b !important;
+  color: #ffffff !important;
+}
+body.dark-mode .sp-cp-proveedores-dropdown small,
+body.dark-mode .sp-cp-proveedores-dropdown span {
+  color: #cbd5e1 !important;
+}
+body.dark-mode .sp-cp-proveedor-flecha {
+  background: transparent !important;
+  color: #cbd5e1 !important;
+}
+body.dark-mode .sp-cp-proveedor-flecha:hover {
+  color: #ffffff !important;
+}
+
+/* Modo oscuro para pantalla y tarjeta de Inicio de Sesión (#pantalla-login) */
+body.dark-mode #pantalla-login {
+  background: rgba(2, 6, 23, 0.92) !important;
+}
+body.dark-mode #pantalla-login .modal {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #334155 !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8) !important;
+}
+body.dark-mode #pantalla-login .modal h2 {
+  color: #60a5fa !important;
+}
+body.dark-mode #pantalla-login .modal label,
+body.dark-mode #pantalla-login .form-group label {
+  color: #e2e8f0 !important;
+}
+body.dark-mode #pantalla-login input,
+body.dark-mode #pantalla-login select {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border: 1px solid #475569 !important;
+}
+body.dark-mode #pantalla-login .login-ayuda {
+  background: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-color: #475569 !important;
+}
+body.dark-mode #pantalla-login .login-ayuda strong,
+body.dark-mode #pantalla-login .login-ayuda span,
+body.dark-mode #pantalla-login .login-ayuda div {
+  color: #e2e8f0 !important;
+}
+
+/* Borde de luz neón estilo humo respirando lento alrededor de la tarjeta de Inicio de Sesión */
+@keyframes spLoginHumoRespirar {
+  0%, 100% {
+    opacity: 0.14;
+    transform: scale(0.992);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes spLoginCajaSombraHumo {
+  0%, 100% {
+    box-shadow:
+      0 0 18px rgba(56, 189, 248, 0.08),
+      0 0 36px rgba(52, 211, 153, 0.05),
+      0 24px 60px rgba(0, 0, 0, 0.82);
+    border-color: rgba(56, 189, 248, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 42px rgba(56, 189, 248, 0.38),
+      0 0 85px rgba(52, 211, 153, 0.24),
+      0 24px 60px rgba(0, 0, 0, 0.82);
+    border-color: rgba(56, 189, 248, 0.55);
+  }
+}
+
+#pantalla-login .modal {
+  position: relative !important;
+  border-radius: 16px !important;
+  border: 1px solid rgba(56, 189, 248, 0.25) !important;
+  overflow: hidden !important;
+  animation: spLoginCajaSombraHumo 5.2s ease-in-out infinite !important;
+}
+
+/* Filo suave de luz en el borde */
+#pantalla-login .modal::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 2px;
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.9),
+    rgba(34, 211, 238, 0.75),
+    rgba(52, 211, 153, 0.85),
+    rgba(59, 130, 246, 0.85)
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spLoginHumoRespirar 5.2s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Humo difuminado ancho alrededor de los 4 costados (cero barras de scroll) */
+#pantalla-login .modal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 24px;
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.85),
+    rgba(34, 211, 238, 0.7),
+    rgba(52, 211, 153, 0.8),
+    rgba(59, 130, 246, 0.8)
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  filter: blur(16px);
+  animation: spLoginHumoRespirar 5.2s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 9;
+}
+
+/* Humo neón flotando y respirando lento exactamente centrado detrás de la tarjeta de Inicio de Sesión */
+@keyframes spHumoNubeA {
+  0%, 100% {
+    opacity: 0.075;
+    transform: translate(-50%, -50%) scale(0.93) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06) rotate(5deg);
+  }
+}
+
+@keyframes spHumoNubeB {
+  0%, 100% {
+    opacity: 0.94;
+    transform: translate(-50%, -50%) scale(1.04) rotate(-5deg);
+  }
+  50% {
+    opacity: 0.18;
+    transform: translate(-50%, -50%) scale(0.91) rotate(4deg);
+  }
+}
+
+#pantalla-login {
+  overflow: hidden !important;
+}
+
+#pantalla-login .modal {
+  position: relative !important;
+  z-index: 2 !important;
+  border-radius: 16px !important;
+  border: 1px solid #334155 !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85) !important;
+  animation: none !important;
+}
+
+#pantalla-login .modal::before,
+#pantalla-login .modal::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Nube de humo 1 (cian / azul eléctrico) exactamente en el centro detrás de .modal */
+#pantalla-login::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 560px;
+  height: 700px;
+  border-radius: 45% 55% 52% 48% / 48% 45% 55% 52%;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(56, 189, 248, 0.65) 0%, transparent 50%),
+    radial-gradient(circle at 78% 25%, rgba(52, 211, 153, 0.55) 0%, transparent 48%),
+    radial-gradient(circle at 25% 82%, rgba(34, 211, 238, 0.58) 0%, transparent 52%),
+    radial-gradient(circle at 78% 78%, rgba(59, 130, 246, 0.56) 0%, transparent 50%);
+  filter: blur(42px);
+  animation: spHumoNubeA 6.5s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Nube de humo 2 (esmeralda / celeste suave) exactamente en el centro detrás de .modal */
+#pantalla-login::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 580px;
+  height: 720px;
+  border-radius: 54% 46% 45% 55% / 52% 56% 44% 48%;
+  background:
+    radial-gradient(circle at 72% 16%, rgba(52, 211, 153, 0.6) 0%, transparent 48%),
+    radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.6) 0%, transparent 52%),
+    radial-gradient(circle at 82% 55%, rgba(103, 232, 249, 0.52) 0%, transparent 50%),
+    radial-gradient(circle at 48% 88%, rgba(16, 185, 129, 0.55) 0%, transparent 50%);
+  filter: blur(48px);
+  animation: spHumoNubeB 7.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Contraste modo oscuro para el interruptor Enter: Cobrar / Facturar */
+body.dark-mode #sp-btn-toggle-enter-cobro,
+body.theme-dark #sp-btn-toggle-enter-cobro,
+[data-theme="dark"] #sp-btn-toggle-enter-cobro {
+  background: #172554 !important;
+  border-color: #2563eb !important;
+  color: #bfdbfe !important;
+}
+body.dark-mode #sp-btn-toggle-enter-cobro #sp-enter-switch-lbl,
+body.theme-dark #sp-btn-toggle-enter-cobro #sp-enter-switch-lbl,
+[data-theme="dark"] #sp-btn-toggle-enter-cobro #sp-enter-switch-lbl {
+  color: #bfdbfe !important;
+}
+
+/* Botón Alertas exclusivo del Administrador en Control de Caja */
+#sp-btn-alertas-admin-caja {
+  background: #334155 !important;
+  border: 1px solid #1e293b !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border-radius: 8px !important;
+  padding: 7px 13px !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,.15) !important;
+}
+#sp-btn-alertas-admin-caja:hover {
+  background: #1e293b !important;
+  color: #ffffff !important;
+}
+#sp-btn-alertas-admin-caja.sp-tiene-alertas {
+  background: #dc2626 !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(220,38,38,.25) !important;
+}
+#sp-btn-alertas-admin-caja.sp-tiene-alertas:hover {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+/* Agrandar letras del resumen de medios de pago en Reporte Mensual */
+#sp-mpg-integrado .sp-mpg-payments-head span { font-size: 13px !important; }
+#sp-mpg-integrado .sp-mpg-payment-name span,
+#sp-mpg-integrado .sp-mpg-payment-cell { font-size: 16px !important; font-weight: 700 !important; }
+#sp-mpg-integrado .sp-mpg-payment-dot { width: 12px !important; height: 12px !important; }
+#sp-mpg-integrado .sp-mpg-winner-mini span { font-size: 12.5px !important; }
+#sp-mpg-integrado .sp-mpg-winner-mini strong { font-size: 18px !important; }
+#sp-mpg-integrado .sp-mpg-winner-mini small { font-size: 14px !important; }
+
+
+/* SP_FIX_COLOR_NOCTURNA_PAQUETE_START */
+/* Tarjeta Azul (Configuracion del paquete) - Modo Claro */
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto #sp-paquete-config,
+html body:not(.dark-mode) #panel-agregar-producto #sp-paquete-config {
+  background-image: none !important;
+  background-color: transparent !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Tarjeta Azul (Configuracion del paquete) - Modo Oscuro */
+html body.dark-mode #tab-productos #panel-agregar-producto #sp-paquete-config,
+html body.dark-mode #panel-agregar-producto #sp-paquete-config {
+  background-image: none !important;
+  background-color: transparent !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Tarjeta Morada (Venta Nocturna) - Modo Claro */
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto .sp-venta-nocturna-config,
+html body:not(.dark-mode) #panel-agregar-producto .sp-venta-nocturna-config {
+  background-image: none !important;
+  background-color: #e9d5ff !important;
+  background: #e9d5ff !important;
+  border: 1px solid rgba(147, 51, 234, 0.45) !important;
+  box-shadow: 0 0 22px rgba(147, 51, 234, 0.30), 0 6px 16px rgba(126, 34, 206, 0.16) !important;
+}
+
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto .sp-venta-nocturna-config strong,
+html body:not(.dark-mode) #panel-agregar-producto .sp-venta-nocturna-config strong {
+  color: #6b21a8 !important;
+}
+
+/* Tarjeta Morada (Venta Nocturna) - Modo Oscuro */
+html body.dark-mode #tab-productos #panel-agregar-producto .sp-venta-nocturna-config,
+html body.dark-mode #panel-agregar-producto .sp-venta-nocturna-config {
+  background-image: none !important;
+  background-color: rgba(126, 34, 206, 0.38) !important;
+  background: rgba(126, 34, 206, 0.38) !important;
+  border: 1px solid rgba(192, 132, 252, 0.48) !important;
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.38), 0 6px 18px rgba(126, 34, 206, 0.26) !important;
+}
+
+html body.dark-mode #tab-productos #panel-agregar-producto .sp-venta-nocturna-config strong,
+html body.dark-mode #panel-agregar-producto .sp-venta-nocturna-config strong {
+  color: #d8b4fe !important;
+}
+/* SP_FIX_COLOR_NOCTURNA_PAQUETE_END */
+
+/* SP_FIX_GLOW_CONTROLES_START */
+/* 1. Boton Generar codigo -> relleno y difuminado azul en ambos modos */
+html body #tab-productos #panel-agregar-producto .sp-btn-generar-codigo,
+html body #panel-agregar-producto .sp-btn-generar-codigo {
+  box-shadow: 0 0 16px rgba(59, 130, 246, 0.35), 0 3px 10px rgba(37, 99, 235, 0.18) !important;
+  transition: box-shadow 0.2s ease, transform 0.15s ease !important;
+}
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto .sp-btn-generar-codigo,
+html body:not(.dark-mode) #panel-agregar-producto .sp-btn-generar-codigo {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border: 1px solid rgba(59, 130, 246, 0.45) !important;
+}
+html body.dark-mode #tab-productos #panel-agregar-producto .sp-btn-generar-codigo,
+html body.dark-mode #panel-agregar-producto .sp-btn-generar-codigo {
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.45), 0 3px 12px rgba(37, 99, 235, 0.25) !important;
+}
+
+/* 2. Cajitas individuales de Precios (Costo, % Ganancia, Venta) -> verde nitido y difuminado en Modo Claro y Oscuro */
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto .sp-producto-precios > .sp-producto-campo,
+html body:not(.dark-mode) #panel-agregar-producto .sp-producto-precios > .sp-producto-campo {
+  background-image: none !important;
+  background-color: #d1fae5 !important;
+  background: #d1fae5 !important;
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.28), 0 4px 10px rgba(5, 150, 105, 0.12) !important;
+  border-radius: 10px !important;
+}
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto .sp-producto-precios > .sp-producto-campo label,
+html body:not(.dark-mode) #panel-agregar-producto .sp-producto-precios > .sp-producto-campo label {
+  color: #065f46 !important;
+}
+
+html body.dark-mode #tab-productos #panel-agregar-producto .sp-producto-precios > .sp-producto-campo,
+html body.dark-mode #panel-agregar-producto .sp-producto-precios > .sp-producto-campo {
+  background-image: none !important;
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  background: rgba(16, 185, 129, 0.22) !important;
+  border: 1px solid rgba(52, 211, 153, 0.42) !important;
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.30), 0 4px 12px rgba(5, 150, 105, 0.20) !important;
+  border-radius: 10px !important;
+}
+
+/* 3. Boton Guardar Producto -> difuminado azul principal en ambos modos */
+html body #tab-productos #panel-agregar-producto .producto-guardar,
+html body #panel-agregar-producto .producto-guardar {
+  box-shadow: 0 0 20px rgba(37, 99, 235, 0.45), 0 4px 14px rgba(37, 99, 235, 0.25) !important;
+  transition: box-shadow 0.2s ease, transform 0.15s ease !important;
+}
+html body.dark-mode #tab-productos #panel-agregar-producto .producto-guardar,
+html body.dark-mode #panel-agregar-producto .producto-guardar {
+  box-shadow: 0 0 24px rgba(59, 130, 246, 0.55), 0 4px 16px rgba(37, 99, 235, 0.32) !important;
+}
+/* SP_FIX_GLOW_CONTROLES_END */
+
+
+/* SP_FIX_SELECT_DARK_START */
+html body.dark-mode select,
+html body.dark-mode select option,
+html body.dark-mode select optgroup {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+html body.dark-mode select option:hover,
+html body.dark-mode select option:focus,
+html body.dark-mode select option:checked {
+  background-color: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+/* SP_FIX_SELECT_DARK_END */
+
+/* SP_FIX_INPUT_LUZ_BORDE_START */
+@keyframes spPulsoResplandorClaro {
+  0%, 100% {
+    box-shadow: 0 0 0 rgba(59, 130, 246, 0), 0 0 0 rgba(16, 185, 129, 0);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(37, 99, 235, 0.55), 0 0 26px rgba(16, 185, 129, 0.45);
+  }
+}
+
+@keyframes spPulsoResplandorOscuro {
+  0%, 100% {
+    box-shadow: 0 0 0 rgba(56, 189, 248, 0), 0 0 0 rgba(52, 211, 153, 0);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.62), 0 0 28px rgba(52, 211, 153, 0.48);
+  }
+}
+
+/* Modo Claro -> borde fino neutro sin marco azul, solo resplandor azul y verde difuminado */
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):focus,
+html body:not(.dark-mode) #tab-productos #panel-agregar-producto select:focus,
+html body:not(.dark-mode) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):focus,
+html body:not(.dark-mode) select:focus,
+html body:not(.dark-mode) textarea:focus {
+  outline: none !important;
+  border: 1px solid #cbd5e1 !important;
+  background-image: none !important;
+  background-color: #ffffff !important;
+  animation: spPulsoResplandorClaro 2.8s ease-in-out infinite !important;
+}
+
+/* Modo Oscuro -> borde fino neutro sin marco azul, solo resplandor azul y verde difuminado */
+html body.dark-mode #tab-productos #panel-agregar-producto input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):focus,
+html body.dark-mode #tab-productos #panel-agregar-producto select:focus,
+html body.dark-mode input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):focus,
+html body.dark-mode select:focus,
+html body.dark-mode textarea:focus {
+  outline: none !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  background-image: none !important;
+  background-color: #0f172a !important;
+  animation: spPulsoResplandorOscuro 2.8s ease-in-out infinite !important;
+}
+/* SP_FIX_INPUT_LUZ_BORDE_END */
+
+
+
+
+
+
+
+
+/* SP_MARCA_AGUA_VENTAS_START */
+#tab-ventas .table-container {
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+#sp-marca-agua-ventas {
+  position: absolute;
+  top: auto;
+  right: auto;
+  bottom: 36px;
+  left: 8px;
+  transform: none;
+  width: 380px !important;
+  height: auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none !important;
+  user-select: none !important;
+  z-index: 5 !important;
+  opacity: 0.16;
+  transition: opacity 0.25s ease;
+}
+
+body.dark-mode #sp-marca-agua-ventas {
+  opacity: 0.22;
+}
+
+#sp-marca-agua-ventas svg {
+  width: 100% !important;
+  height: auto !important;
+}
+
+#sp-marca-agua-ventas .sp-ma-svg-titulo {
+  fill: #1e293b;
+}
+body.dark-mode #sp-marca-agua-ventas .sp-ma-svg-titulo {
+  fill: #f8fafc;
+}
+
+#sp-marca-agua-ventas .sp-ma-svg-subtitulo {
+  fill: #475569;
+}
+body.dark-mode #sp-marca-agua-ventas .sp-ma-svg-subtitulo {
+  fill: #cbd5e1;
+}
+/* SP_MARCA_AGUA_VENTAS_END */
+/* SP_FIX_BADGES_DARK_START */
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .sp-ticket-tag,
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .sp-ticket-tag.activo,
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .badge-promo-activa,
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .badge-mayor-activo,
+html body.dark-mode #tab-ventas #tabla-ticket > tr.sp-f1-card-row .sp-f1-product-card .sp-f1-product-meta .badge-promo-activa,
+html body.dark-mode #tab-ventas #tabla-ticket > tr.sp-f1-card-row .sp-f1-product-card .sp-f1-product-meta .badge-mayor-activo,
+html body.dark-mode #tab-ventas #tabla-ticket > tr.sp-f1-card-row .sp-f1-product-card .sp-f1-product-meta .sp-ticket-tag {
+  background: color-mix(in srgb, var(--sp-custom-promo-color, #3b82f6) 18%, transparent) !important;
+  color: var(--sp-custom-promo-color, #60a5fa) !important;
+  -webkit-text-fill-color: var(--sp-custom-promo-color, #60a5fa) !important;
+  border: 1px solid color-mix(in srgb, var(--sp-custom-promo-color, #60a5fa) 45%, transparent) !important;
+  box-shadow: none !important;
+}
+
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .sp-ticket-tag span,
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .badge-promo-activa span,
+html body.dark-mode #tab-ventas #tabla-ticket .sp-ticket-etiquetas .badge-mayor-activo span {
+  background: transparent !important;
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+  border: none !important;
+}
+/* SP_FIX_BADGES_DARK_END */
+
+
+/* SP_FIX_PASSWORD_DARK_START */
+html body #sp-inp-clave-admin-logo,
+html body #sp-inp-clave-admin-logo:focus,
+html body #sp-inp-clave-admin-logo:hover,
+html body #sp-inp-clave-admin-logo:active,
+html body:not(.dark-mode) #sp-inp-clave-admin-logo:focus,
+html body.dark-mode #sp-inp-clave-admin-logo:focus,
+html body.dark-mode input[type="password"],
+html body.dark-mode input[type="password"]:focus {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #38bdf8 !important;
+  border: 1px solid #475569 !important;
+  box-shadow: 0 0 0 1000px #0f172a inset !important;
+}
+
+html body #sp-inp-clave-admin-logo::placeholder {
+  color: #94a3b8 !important;
+  -webkit-text-fill-color: #94a3b8 !important;
+}
+/* SP_FIX_PASSWORD_DARK_END */
+
+/* Verde y Rojo bien fuertes en Modo Claro (body:not(.dark-mode)) para Clientes, Proveedores y Consumo de Usuarios */
+body:not(.dark-mode) #tab-clientes,
+body:not(.dark-mode) #sp-f4-pane-consumos {
+  --success: #15803d !important;
+  --danger: #b91c1c !important;
+}
+body:not(.dark-mode) #tab-clientes td.num[style*="var(--success)"]:not(.saldo-cero),
+body:not(.dark-mode) #tab-clientes td.num[style*="#10b981"],
+body:not(.dark-mode) #tab-clientes td.num[style*="#059669"],
+body:not(.dark-mode) #sp-f4-pane-consumos td.num[style*="var(--success)"]:not(.saldo-cero),
+body:not(.dark-mode) #sp-f4-pane-consumos td.num[style*="#10b981"],
+body:not(.dark-mode) #sp-f4-pane-consumos td.num[style*="#059669"] {
+  color: #15803d !important;
+  font-weight: 800 !important;
+}
+body:not(.dark-mode) #tab-clientes td.num[style*="var(--danger)"],
+body:not(.dark-mode) #tab-clientes td.saldo-deudor,
+body:not(.dark-mode) #sp-f4-pane-consumos td.num[style*="var(--danger)"],
+body:not(.dark-mode) #sp-f4-pane-consumos td.saldo-deudor {
+  color: #b91c1c !important;
+  font-weight: 800 !important;
+}
+
+
+/* === SP_PANEL_DERECHO_GPU === */
+@media (min-width: 769px) {
+  #tab-ventas.tab-content.active {
+    transition: none !important;
+  }
+  #tab-ventas #panelDerechoVentas {
+    transition: transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease !important;
+    transform: translate3d(0, 0, 0) !important;
+    will-change: transform, opacity !important;
+    contain: layout style paint !important;
+  }
+  #tab-ventas #panelDerechoVentas.oculto {
+    transform: translate3d(40px, 0, 0) !important;
+    opacity: 0 !important;
+  }
+  #btnTogglePanelDerechoVentas {
+    transition: transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease, color 0.15s ease !important;
+    will-change: transform !important;
+  }
+}
+/* === /SP_PANEL_DERECHO_GPU === */
